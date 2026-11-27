@@ -4,4 +4,6 @@
     <color name="background">#FAF8F8</color>
     <color name="route_blue">#1558B0</color>
     <color name="ink">#192334</color>
+    <color name="student_green">#188038</color>
+    <color name="card_outline">#E1E5EA</color>
 </resources>

@@ -40,6 +40,32 @@ class DatabaseTest {
     }
     @After fun close() { db.close() }
 
+    @Test fun searchedDropoffBooksAnyRideFromThePickupAndKeepsSeatRules() = runBlocking {
+        val dao = db.dao()
+        // Every departure from the SUB is offered, whatever its usual destination.
+        val fromSub = dao.shiftRidesFrom(4, today, afternoon)
+        assertTrue(fromSub.size > dao.shiftRides(4, 6, today, afternoon).size)
+        assertTrue(fromSub.all { it.pickup == "Student Union Building (SUB)" })
+        // In shift order: evening departures by time, then the ones after midnight.
+        val (beforeMidnight, afterMidnight) = fromSub.map { it.departureTime }.partition { it >= "15:00" }
+        assertEquals(beforeMidnight.sorted() + afterMidnight.sorted(), fromSub.map { it.departureTime })
+        assertTrue(afterMidnight.isNotEmpty())
+
+        val timHortons = Location(-123, "Tim Hortons", 45.939511, -66.661042)
+        assertEquals(BookResult.SUCCESS, dao.bookRide(2, student, today, afternoon, timHortons))
+        assertEquals(BookResult.ALREADY_BOOKED, dao.bookRide(2, student, today, afternoon, timHortons))
+        val booking = dao.activeBookings(student, afternoon).single()
+        assertEquals("Tim Hortons", booking.destination)
+        assertEquals(45.939511, booking.dropoffLatitude!!, 0.0)
+        assertEquals(-66.661042, booking.dropoffLongitude!!, 0.0)
+        assertEquals(6, booking.destinationId)               // the ride's own schedule is unchanged
+        assertFalse(booking.scheduleUnavailable)
+        // The seat is counted against the scheduled ride, so the vehicle can't be overfilled.
+        assertEquals(3, dao.shiftRidesFrom(4, today, afternoon).first { it.rideId == 2 }.seatsLeft)
+        assertEquals(1, dao.cancelBooking(booking.bookingId, student, afternoon))
+        assertEquals(4, dao.seatsLeft(2, today))
+    }
+
     @Test fun seedSearchDuplicateCancellationAndRebook() = runBlocking {
         val dao = db.dao()
         assertEquals(6, dao.locationCount())

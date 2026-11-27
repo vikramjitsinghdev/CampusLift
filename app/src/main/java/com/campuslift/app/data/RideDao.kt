@@ -108,6 +108,40 @@ abstract class RideDao {
             availableRides(pickupId, destId, nextDay, time).filter { it.departureTime < "02:00" }
     }
 
+    // Same as above but for every SafeRide leaving this pickup, whatever its usual destination.
+    // Used now that students search for their own drop-off: any vehicle leaving the pickup can take them.
+    @Query("""
+        SELECT r.rideId, d.name AS driverName, d.carModel, d.plate,
+               p.name AS pickup, dest.name AS destination, r.departureTime,
+               :serviceDate AS serviceDate,
+               MAX(0, r.totalSeats - (
+                   SELECT COUNT(*) FROM bookings b
+                   WHERE b.rideId = r.rideId AND b.status = 'confirmed'
+                     AND b.serviceDate = :serviceDate
+                     AND b.departureTime = r.departureTime
+                     AND b.pickupId = r.pickupId
+                     AND b.destinationId = r.destinationId
+               )) AS seatsLeft
+        FROM rides r
+        JOIN drivers d      ON d.driverId = r.driverId
+        JOIN locations p    ON p.locationId = r.pickupId
+        JOIN locations dest ON dest.locationId = r.destinationId
+        WHERE r.retired = 0 AND r.pickupId = :pickupId
+          AND (:serviceDate > :today OR (:serviceDate = :today AND r.departureTime > :nowTime))
+        ORDER BY r.departureTime, r.rideId
+    """)
+    protected abstract suspend fun availableRidesFrom(
+        pickupId: Int, serviceDate: String, today: String, nowTime: String
+    ): List<RideListItem>
+
+    /** Every bookable departure from [pickupId] in the shift that starts on [date] (15:00 to 02:00). */
+    @Transaction
+    open suspend fun shiftRidesFrom(pickupId: Int, date: String, time: ScheduleTime): List<RideListItem> {
+        val nextDay = LocalDate.parse(date).plusDays(1).toString()
+        return availableRidesFrom(pickupId, date, time.today, time.nowTime).filter { it.departureTime >= "15:00" } +
+            availableRidesFrom(pickupId, nextDay, time.today, time.nowTime).filter { it.departureTime < "02:00" }
+    }
+
     // ---------- Booking helpers ----------
     @Query("SELECT * FROM rides WHERE rideId = :rideId")
     abstract suspend fun getRide(rideId: Int): Ride?
@@ -152,8 +186,14 @@ abstract class RideDao {
 
     // ---------- Book (runs as one transaction) ----------
     // "open" is required so Room can wrap this function in a transaction.
+    /**
+     * Books a seat. [dropoff] is the place the student searched for; without it the booking uses
+     * the ride's own scheduled destination (as before version 5).
+     */
     @Transaction
-    open suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime): BookResult {
+    open suspend fun bookRide(
+        rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime, dropoff: Location? = null
+    ): BookResult {
         val ride = getRide(rideId) ?: return BookResult.NOT_FOUND
         if (ride.retired) return BookResult.NOT_FOUND
         if (time.hasDeparted(serviceDate, ride.departureTime)) return BookResult.DEPARTED
@@ -173,12 +213,14 @@ abstract class RideDao {
                 pickupId = ride.pickupId,
                 destinationId = ride.destinationId,
                 pickup = pickup.name,
-                destination = destination.name,
+                destination = dropoff?.name ?: destination.name,
                 driverName = driver.name,
                 carModel = driver.carModel,
                 phone = driver.phone,
                 plate = driver.plate,
-                departureTime = ride.departureTime
+                departureTime = ride.departureTime,
+                dropoffLatitude = dropoff?.latitude,
+                dropoffLongitude = dropoff?.longitude
             )
         )
         return BookResult.SUCCESS
@@ -213,7 +255,7 @@ abstract class RideDao {
     @Query("""
         SELECT b.bookingId, b.pickupId, b.destinationId, b.driverName, b.carModel, b.phone, b.plate,
                b.pickup, b.destination, b.departureTime, b.serviceDate, b.status,
-               b.demoStage, b.demoStartedAt,
+               b.demoStage, b.demoStartedAt, b.dropoffLatitude, b.dropoffLongitude,
                CASE WHEN r.rideId IS NULL OR r.retired != 0
                          OR r.departureTime != b.departureTime
                          OR r.pickupId != b.pickupId
@@ -238,7 +280,7 @@ abstract class RideDao {
     @Query("""
         SELECT b.bookingId, b.pickupId, b.destinationId, b.driverName, b.carModel, b.phone, b.plate,
                b.pickup, b.destination, b.departureTime, b.serviceDate, b.status,
-               b.demoStage, b.demoStartedAt,
+               b.demoStage, b.demoStartedAt, b.dropoffLatitude, b.dropoffLongitude,
                CASE WHEN r.rideId IS NULL OR r.retired != 0
                          OR r.departureTime != b.departureTime
                          OR r.pickupId != b.pickupId

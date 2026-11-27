@@ -2,107 +2,113 @@ package com.campuslift.app
 
 import android.content.Intent
 import android.graphics.Color
-import com.campuslift.app.ui.applySystemBars
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.ListPopupWindow
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
-import com.campuslift.app.databinding.ActivityMainBinding
-import com.campuslift.app.routing.DrivingRoute
-import com.campuslift.app.routing.RouteError
-import com.campuslift.app.routing.RouteResult
-import com.campuslift.app.ui.HomeState
-import com.campuslift.app.ui.MainViewModel
-import com.campuslift.app.routing.RoutePreviews
-import com.campuslift.app.ui.RideAdapter
-import com.campuslift.app.ui.dayText
-import com.campuslift.app.ui.departureText
-import com.campuslift.app.data.RideListItem
+import com.campuslift.app.data.Location
 import com.campuslift.app.data.ScheduleTime
 import com.campuslift.app.data.ServiceShift
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.campuslift.app.databinding.ActivityMainBinding
+import com.campuslift.app.location.GeoMath
+import com.campuslift.app.location.LocationAccess
+import com.campuslift.app.location.LocationUnavailableException
+import com.campuslift.app.location.StudentLocationSource
+import com.campuslift.app.location.distanceText
+import com.campuslift.app.notify.RideReminders
+import com.campuslift.app.routing.GeoPoint
+import com.campuslift.app.routing.Place
+import com.campuslift.app.routing.PlaceResult
+import com.campuslift.app.routing.PlaceSearch
+import com.campuslift.app.ui.CampusMap
+import com.campuslift.app.ui.HomeState
+import com.campuslift.app.ui.MainViewModel
+import com.campuslift.app.ui.MapStop
+import com.campuslift.app.ui.PlaceAdapter
+import com.campuslift.app.ui.applySystemBars
+import com.campuslift.app.ui.dayText
+import com.campuslift.app.ui.slotLabel
 import com.google.android.material.datepicker.CalendarConstraints
 import com.google.android.material.datepicker.CompositeDateValidator
 import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.DateValidatorPointForward
 import com.google.android.material.datepicker.MaterialDatePicker
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
-import java.io.File
-import kotlin.math.ceil
 
 private const val DATE_PICKER = "date_picker"
 
+/**
+ * Home: plan your schedule. Pickup, destination search, date and time, then "Plan my ride"
+ * opens the Available times screen. My Rides and Safety & Help open their own screens.
+ */
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val model: MainViewModel by viewModels()
-    private val rides = RideAdapter { review(it) }
-    private var drawnRoute: DrivingRoute? = null
-    private var timeMenu: ListPopupWindow? = null
+    /** The open departure-window list, if any. Internal so UI tests can pick a row by position. */
+    internal var timeMenu: ListPopupWindow? = null
+    private val locationSource by lazy { StudentLocationSource(this) }
+    private var findingLocation = false
+    private val placeSearch = PlaceSearch()
+    private lateinit var suggestions: PlaceAdapter
+    private var searchJob: Job? = null
+    /** True while the app itself writes into the search bar, so it doesn't start a new search. */
+    private var settingDestinationText = false
+    // Location is only asked for when the student taps "Nearest pickup to me".
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) findNearestPickup() else showNearestInfo(getString(R.string.location_denied))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A calendar restored after rotation has lost its listener, so close it.
         (supportFragmentManager.findFragmentByTag(DATE_PICKER) as? MaterialDatePicker<*>)?.dismiss()
-        Configuration.getInstance().apply {
-            userAgentValue = BuildConfig.APPLICATION_ID
-            osmdroidBasePath = File(cacheDir, "maps")
-            osmdroidTileCache = File(cacheDir, "maps/tiles")
-        }
+        CampusMap.init(this)   // the pickup map dialog uses MapLibre
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         applySystemBars(binding.root)
-        binding.toolbar.setTitle(R.string.app_name)
-        binding.map.setTileSource(TileSourceFactory.MAPNIK)
-        binding.map.setMultiTouchControls(true)
-        binding.rides.layoutManager = LinearLayoutManager(this)
-        binding.rides.adapter = rides
-        val tripListener = object : AdapterView.OnItemSelectedListener {
+        // Re-create reminders for active bookings (WorkManager keeps them, this also covers older bookings).
+        RideReminders.createChannels(this)
+        lifecycleScope.launch { runCatching { RideReminders.syncAll(applicationContext) } }
+
+        binding.pickup.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val state = model.state.value
-                model.selectTrip(state.pickups.getOrNull(binding.pickup.selectedItemPosition - 1),
-                    state.destinations.getOrNull(binding.destination.selectedItemPosition - 1))
+                model.selectTrip(state.pickups.getOrNull(position - 1), state.destination)
             }
         }
-        binding.pickup.onItemSelectedListener = tripListener
-        binding.destination.onItemSelectedListener = tripListener
-        binding.findRide.setOnClickListener {
-            val state = model.state.value
-            val pickup = state.pickups.getOrNull(binding.pickup.selectedItemPosition - 1)
-            val destination = state.destinations.getOrNull(binding.destination.selectedItemPosition - 1)
-            if (pickup != null && destination != null && state.slot != null &&
-                pickup.locationId == state.pickupId && destination.locationId == state.destinationId) model.search(pickup, destination)
-            else Toast.makeText(this, R.string.select_locations, Toast.LENGTH_SHORT).show()
+        binding.pickupMap.setOnClickListener { showPickupMap() }
+        binding.nearestPickup.setOnClickListener {
+            if (LocationAccess.granted(this)) findNearestPickup() else askLocation.launch(LocationAccess.PERMISSIONS)
         }
+        setUpDestinationSearch()
         binding.date.setOnClickListener { pickDate() }
         binding.timeSlot.setOnClickListener { showTimeSlots() }
-        binding.pickupMap.setOnClickListener { showPickupMap() }
-        binding.safetyHelp.setOnClickListener {
-            MaterialAlertDialogBuilder(this).setTitle(R.string.safety_help)
-                .setMessage(R.string.safety_help_text).setPositiveButton(android.R.string.ok, null).show()
-        }
+        binding.findRide.setOnClickListener { planMyRide() }
         binding.myRides.setOnClickListener { startActivity(Intent(this, MyRidesActivity::class.java)) }
+        binding.safetyHelp.setOnClickListener { startActivity(Intent(this, SafetyActivity::class.java)) }
         binding.retry.setOnClickListener { model.load() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { model.state.collect { render(it) } }
@@ -111,79 +117,142 @@ class MainActivity : AppCompatActivity() {
 
     private fun render(state: HomeState) {
         if (binding.pickup.adapter == null && state.pickups.isNotEmpty()) {
-            binding.pickup.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf(getString(R.string.select_pickup)) + state.pickups.map { it.name })
-            binding.destination.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf(getString(R.string.select_destination)) + state.destinations.map { it.name })
-            state.pickupId?.let { id -> binding.pickup.setSelection(state.pickups.indexOfFirst { it.locationId == id }.plus(1).coerceAtLeast(0)) }
-            state.destinationId?.let { id -> binding.destination.setSelection(state.destinations.indexOfFirst { it.locationId == id }.plus(1).coerceAtLeast(0)) }
+            binding.pickup.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+                listOf(getString(R.string.select_pickup)) + state.pickups.map { it.name })
+            state.pickupId?.let { id ->
+                binding.pickup.setSelection(state.pickups.indexOfFirst { it.locationId == id }.plus(1).coerceAtLeast(0))
+            }
         }
-        binding.progress.visibility = if (state.loading || state.searching || state.booking || state.routing) View.VISIBLE else View.GONE
-        val bookable = state.rides.filter { it.seatsLeft > 0 }
-        val currentSlotAvailable = state.slot != null && bookable.any { ServiceShift.slotOf(it.departureTime) == state.slot }
-        binding.findRide.isEnabled = !state.searching && !state.booking && currentSlotAvailable
-        binding.pickupMap.isEnabled = state.pickups.isNotEmpty() && !state.booking
+        // After the screen is re-created, put the chosen destination back in the search bar.
+        state.destination?.let { if (binding.destination.text.isNullOrEmpty()) setDestinationText(it.name) }
+        val sameAsPickup = state.destination != null && state.destination.locationId == state.pickupId
+        if (sameAsPickup) showDestinationInfo(getString(R.string.destination_same_as_pickup))
+        binding.progress.visibility = if (state.loading || state.searching) View.VISIBLE else View.GONE
+        val now = ScheduleTime.now()
+        val bookable = state.rides.filter { it.seatsLeft > 0 && !now.hasDeparted(it.serviceDate, it.departureTime) }
+        val hasTrip = state.pickupId != null && state.destination != null && !sameAsPickup
+        val slotAvailable = state.slot != null && bookable.any { ServiceShift.slotOf(it.departureTime) == state.slot }
+        binding.findRide.isEnabled = hasTrip && slotAvailable && !state.searching
+        binding.pickupMap.isEnabled = state.pickups.isNotEmpty()
+        binding.nearestPickup.isEnabled = state.pickups.isNotEmpty() && !findingLocation
         binding.timeSlot.text = state.slot?.let { getString(R.string.time_slot_dropdown, slotLabel(it)) }
             ?: getString(R.string.choose_time_slot)
-        val hasTrip = state.pickupId != null && state.destinationId != null && state.pickupId != state.destinationId
-        binding.timeSlot.isEnabled = hasTrip && !state.searching && !state.booking
+        binding.timeSlot.isEnabled = hasTrip && !state.searching
         if (!binding.timeSlot.isEnabled) timeMenu?.dismiss()
-        binding.pickup.isEnabled = !state.loading && !state.booking
-        binding.destination.isEnabled = !state.loading && !state.booking
+        binding.pickup.isEnabled = !state.loading
         binding.retry.visibility = if (state.failed) View.VISIBLE else View.GONE
         binding.date.text = getString(R.string.date_button, dayText(state.date))
-        binding.date.isEnabled = !state.loading && !state.booking
-        binding.results.text = getString(R.string.results_for, dayText(state.date))
-        binding.results.visibility = if (state.searched) View.VISIBLE else View.GONE
-        val results = if (state.searched) bookable.filter { ServiceShift.slotOf(it.departureTime) == state.slot } else emptyList()
+        binding.date.isEnabled = !state.loading
         binding.status.setText(when {
             state.loading -> R.string.loading
             state.failed -> R.string.database_error
             state.searching -> R.string.searching
             hasTrip && bookable.isEmpty() -> R.string.no_slot_available
-            state.searched && results.isEmpty() -> R.string.no_rides
             else -> R.string.ready
         })
-        rides.submit(results, state.booking || state.searching)
-        val route = (state.route as? RouteResult.Success)?.route
-        binding.routeInfo.text = when {
-            state.routing -> getString(R.string.route_loading)
-            route != null -> getString(R.string.route_summary,
-                state.pickups.firstOrNull { it.locationId == state.pickupId }?.name.orEmpty(),
-                state.destinations.firstOrNull { it.locationId == state.destinationId }?.name.orEmpty(),
-                route.distanceMeters / 1000, ceil(route.durationSeconds / 60).toInt())
-            state.route is RouteResult.Failure -> getString(when (state.route.error) {
-                RouteError.MISSING_KEY -> R.string.key_missing
-                RouteError.MISSING_COORDINATES -> R.string.coordinates_missing
-                RouteError.NETWORK -> R.string.network_error
-                RouteError.SERVICE -> R.string.route_error
-                RouteError.NO_ROUTE -> R.string.no_route
-                RouteError.INVALID_RESPONSE -> R.string.invalid_route
-            })
-            else -> ""
-        }
-        val preview = if (route == null && !state.routing && state.route != null)
-            RoutePreviews.image(state.pickupId, state.destinationId) else null
-        binding.routePreview.visibility = if (preview != null) View.VISIBLE else View.GONE
-        preview?.let { binding.routePreview.setImageResource(it) }
-        if (state.route is RouteResult.Failure) {
-            binding.routeInfo.append("\n" + getString(if (preview != null) R.string.preview_fallback else R.string.preview_unavailable))
-        }
-        binding.map.visibility = if (route != null) View.VISIBLE else View.GONE
-        binding.attribution.visibility = binding.map.visibility
-        if (route != drawnRoute) {
-            binding.map.overlays.clear()
-            drawnRoute = route
-            if (route != null) drawRoute(route, state)
-            binding.map.invalidate()
-        }
         state.message?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show(); model.messageShown() }
-        // A ride was just booked: show it on its own Ride Details screen.
-        state.openBookingId?.let { startActivity(RideDetailsActivity.intent(this, it)); model.bookingOpened() }
     }
 
-    private fun slotLabel(slot: Int): String {
-        val range = ServiceShift.range(slot)
-        return if (ServiceShift.start(slot).hour < 2) getString(R.string.next_day_slot, range) else range
+    /** Opens Available times for the chosen trip, date and window. */
+    private fun planMyRide() {
+        val state = model.state.value
+        val pickup = state.pickups.firstOrNull { it.locationId == state.pickupId }
+        val destination = state.destination
+        val slot = state.slot
+        if (pickup == null || destination == null || slot == null || destination.locationId == pickup.locationId) {
+            Toast.makeText(this, R.string.select_locations, Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(PlanRideActivity.intent(this, pickup, destination, state.date, slot))
     }
+
+    // ---- Destination search ----
+
+    private fun setUpDestinationSearch() {
+        suggestions = PlaceAdapter(this)
+        binding.destination.setAdapter(suggestions)
+        binding.destination.doAfterTextChanged { text -> onDestinationTyped(text?.toString().orEmpty()) }
+        binding.destination.setOnItemClickListener { _, _, position, _ ->
+            suggestions.getItem(position)?.let(::chooseDestination)
+        }
+        binding.destination.setOnEditorActionListener { _, action, _ ->
+            // "Search" on the keyboard picks the first suggestion, if there is one.
+            if (action == EditorInfo.IME_ACTION_SEARCH && suggestions.count > 0) {
+                suggestions.getItem(0)?.let(::chooseDestination)
+                true
+            } else false
+        }
+    }
+
+    private fun onDestinationTyped(text: String) {
+        if (settingDestinationText) return
+        val query = text.trim()
+        val chosen = model.state.value.destination
+        if (chosen != null && query == chosen.name) return   // e.g. restored after rotation
+        // Typing again means a new search: forget the previous choice.
+        if (chosen != null) model.selectTrip(currentPickup(), null)
+        searchJob?.cancel()
+        if (query.length < PlaceSearch.MIN_CHARS) {
+            suggestions.update(emptyList())
+            binding.destinationInfo.visibility = View.GONE
+            return
+        }
+        searchJob = lifecycleScope.launch {
+            delay(SEARCH_DELAY_MS)   // wait until the student pauses typing
+            showDestinationInfo(getString(R.string.destination_searching))
+            val local = campusMatches(query)
+            val result = placeSearch.suggest(query)
+            val remote = (result as? PlaceResult.Success)?.places.orEmpty()
+            val places = (local + remote).distinctBy { it.name.lowercase() to (it.latitude * 1000).toInt() }
+            suggestions.update(places)
+            when {
+                places.isNotEmpty() -> {
+                    binding.destinationInfo.visibility = View.GONE
+                    if (binding.destination.hasFocus()) binding.destination.showDropDown()
+                }
+                result is PlaceResult.Failure -> showDestinationInfo(getString(R.string.destination_search_error))
+                else -> showDestinationInfo(getString(R.string.destination_no_results))
+            }
+        }
+    }
+
+    /** The app's own campus places that match, so common spots work even without a connection. */
+    private fun campusMatches(query: String): List<Place> {
+        val state = model.state.value
+        return (state.destinations + state.pickups).distinctBy { it.locationId }
+            .filter { it.name.contains(query, ignoreCase = true) && it.latitude != null && it.longitude != null }
+            .map { Place(it.name, getString(R.string.campus_place_label, it.name), it.latitude!!, it.longitude!!, it.locationId) }
+    }
+
+    private fun chooseDestination(place: Place) {
+        searchJob?.cancel()
+        setDestinationText(place.name)
+        binding.destination.dismissDropDown()
+        binding.destination.clearFocus()
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(binding.destination.windowToken, 0)
+        val destination = place.toLocation()
+        model.selectTrip(currentPickup(), destination)
+        showDestinationInfo(getString(R.string.destination_chosen, place.label))
+    }
+
+    private fun setDestinationText(text: String) {
+        settingDestinationText = true
+        binding.destination.setText(text, false)   // false: don't open the suggestion list
+        binding.destination.setSelection(text.length)
+        settingDestinationText = false
+    }
+
+    private fun showDestinationInfo(text: String) {
+        binding.destinationInfo.text = text
+        binding.destinationInfo.visibility = View.VISIBLE
+    }
+
+    private fun currentPickup(): Location? {
+        val state = model.state.value
+        return state.pickups.firstOrNull { it.locationId == state.pickupId }
+    }
+
+    // ---- Date and time ----
 
     private fun showTimeSlots() {
         val now = ScheduleTime.now()
@@ -214,63 +283,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun review(ride: RideListItem) {
-        val vehicle = ride.plate?.let { getString(R.string.vehicle_with_plate, ride.carModel, it) } ?: ride.carModel
-        MaterialAlertDialogBuilder(this).setTitle(R.string.review_ride)
-            .setMessage(getString(R.string.booking_review, ride.pickup, ride.destination,
-                departureText(ride.serviceDate, ride.departureTime), ride.driverName, vehicle))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.confirm_booking) { _, _ -> model.book(ride) }
-            .show()
-    }
-
-    private fun showPickupMap() {
-        val map = MapView(this).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            contentDescription = getString(R.string.pickup_map)
-        }
-        val name = TextView(this).apply {
-            setText(R.string.pickup_map_hint)
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(name)
-            addView(map, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                (260 * resources.displayMetrics.density).toInt()))
-            addView(TextView(context).apply { setText(R.string.map_attribution) })
-        }
-        var pickupIndex = 0
-        val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.pickup_map)
-            .setPositiveButton(R.string.use_pickup) { _, _ -> binding.pickup.setSelection(pickupIndex) }
-            .setView(content).setNegativeButton(android.R.string.cancel, null).create()
-        val points = model.state.value.pickups.mapIndexedNotNull { i, location ->
-            val lat = location.latitude ?: return@mapIndexedNotNull null
-            val lon = location.longitude ?: return@mapIndexedNotNull null
-            val point = GeoPoint(lat, lon)
-            map.overlays.add(Marker(map).apply {
-                position = point
-                title = location.name
-                setOnMarkerClickListener { marker, _ ->
-                    pickupIndex = i + 1
-                    name.text = location.name
-                    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled = true
-                    marker.showInfoWindow()
-                    true
-                }
-            })
-            point
-        }
-        dialog.setOnDismissListener { map.onPause(); map.onDetach() }
-        dialog.show()
-        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled = false
-        map.onResume()
-        if (points.isNotEmpty()) map.post {
-            if (dialog.isShowing) map.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, 36)
-        }
-    }
-
     /** Opens the calendar. Only today and the next 30 days can be chosen. */
     private fun pickDate() {
         if (supportFragmentManager.findFragmentByTag(DATE_PICKER) != null) return
@@ -296,28 +308,105 @@ class MainActivity : AppCompatActivity() {
         picker.show(supportFragmentManager, DATE_PICKER)
     }
 
-    private fun drawRoute(route: DrivingRoute, state: HomeState) {
-        val points = route.points.map { GeoPoint(it.latitude, it.longitude) }
-        binding.map.overlays.add(Polyline().apply {
-            setPoints(points)
-            outlinePaint.color = getColor(R.color.route_blue)
-            outlinePaint.strokeWidth = 9f
-        })
-        val pickup = state.pickups.first { it.locationId == state.pickupId }
-        val destination = state.destinations.first { it.locationId == state.destinationId }
-        listOf(pickup, destination).forEach { location ->
-            binding.map.overlays.add(Marker(binding.map).apply {
-                position = GeoPoint(requireNotNull(location.latitude), requireNotNull(location.longitude))
-                title = location.name
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-            })
+    // ---- Pickup: map and nearest ----
+
+    private fun showPickupMap() {
+        // TextureView mode renders correctly inside a dialog and a scrolling page.
+        val map = MapView(this, MapLibreMapOptions.createFromAttributes(this).textureMode(true)).apply {
+            contentDescription = getString(R.string.pickup_map)
         }
-        binding.map.post {
-            if (drawnRoute == route) binding.map.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, 40)
+        val name = TextView(this).apply {
+            setText(R.string.pickup_map_hint)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(name)
+            addView(map, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                (260 * resources.displayMetrics.density).toInt()))
+            addView(TextView(context).apply { setText(R.string.map_attribution) })
+        }
+        var pickupIndex = 0
+        val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.pickup_map)
+            .setPositiveButton(R.string.use_pickup) { _, _ -> binding.pickup.setSelection(pickupIndex) }
+            .setView(content).setNegativeButton(android.R.string.cancel, null).create()
+        var here: GeoPoint? = null
+        // Tapping a pin selects that pickup; the id is its position in the pickup list.
+        val pickupMap = CampusMap(map, owner = null) { stop ->
+            pickupIndex = stop.id + 1
+            name.text = here?.let {
+                getString(R.string.pickup_distance, stop.name,
+                    distanceText(GeoMath.distanceMeters(it, GeoPoint(stop.latitude, stop.longitude))))
+            } ?: stop.name
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled = true
+        }
+        val stops = model.state.value.pickups.mapIndexedNotNull { i, location ->
+            val lat = location.latitude ?: return@mapIndexedNotNull null
+            val lon = location.longitude ?: return@mapIndexedNotNull null
+            MapStop(i, location.name, lat, lon)
+        }
+        // If location is already allowed, show the student as a green dot while the map is open.
+        val following = if (!LocationAccess.granted(this)) null else lifecycleScope.launch {
+            var framed = false
+            try {
+                locationSource.updates().collect { point ->
+                    here = point
+                    pickupMap.setStudent(point)
+                    val nearest = GeoMath.nearest(point, model.state.value.pickups)?.second ?: Double.MAX_VALUE
+                    if (!framed && nearest < GeoMath.WALKABLE_METERS) {
+                        framed = true
+                        pickupMap.frame(stops.map { GeoPoint(it.latitude, it.longitude) } + point)
+                    }
+                }
+            } catch (_: LocationUnavailableException) { /* the pins still work without it */ }
+        }
+        dialog.setOnDismissListener { following?.cancel(); pickupMap.stop() }
+        dialog.show()
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled = false
+        pickupMap.start()
+        pickupMap.show(emptyList(), stops)
+        // Highlight the pickup already chosen in the dropdown, if any.
+        (binding.pickup.selectedItemPosition - 1).takeIf { it >= 0 }?.let(pickupMap::select)
+    }
+
+    /** Finds the student's position once and selects the closest pickup. */
+    private fun findNearestPickup() {
+        if (!LocationAccess.enabled(this)) {
+            showNearestInfo(getString(R.string.location_off))
+            return
+        }
+        findingLocation = true
+        binding.nearestPickup.isEnabled = false
+        showNearestInfo(getString(R.string.location_finding))
+        lifecycleScope.launch {
+            val here = locationSource.current()
+            findingLocation = false
+            binding.nearestPickup.isEnabled = model.state.value.pickups.isNotEmpty()
+            val pickups = model.state.value.pickups
+            val nearest = here?.let { GeoMath.nearest(it, pickups) }
+            when {
+                nearest == null -> showNearestInfo(getString(R.string.location_timeout))
+                nearest.second > GeoMath.WALKABLE_METERS ->
+                    showNearestInfo(getString(R.string.location_far, distanceText(nearest.second)))
+                else -> {
+                    val (place, meters) = nearest
+                    binding.pickup.setSelection(pickups.indexOf(place) + 1)
+                    showNearestInfo(getString(R.string.nearest_pickup_result, place.name,
+                        distanceText(meters), GeoMath.walkingMinutes(meters)))
+                }
+            }
         }
     }
 
-    override fun onResume() { super.onResume(); binding.map.onResume(); model.refresh() }
-    override fun onPause() { timeMenu?.dismiss(); binding.map.onPause(); super.onPause() }
-    override fun onDestroy() { binding.map.onDetach(); super.onDestroy() }
+    private fun showNearestInfo(text: String) {
+        binding.nearestInfo.text = text
+        binding.nearestInfo.visibility = View.VISIBLE
+    }
+
+    override fun onResume() { super.onResume(); model.refresh() }
+    override fun onPause() { timeMenu?.dismiss(); super.onPause() }
+
+    companion object {
+        private const val SEARCH_DELAY_MS = 350L
+    }
 }

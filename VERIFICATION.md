@@ -1,5 +1,46 @@
 # Campus Lift verification
 
+## Destination search, new Home, Available times and Safety & Help, November 27, 2026
+
+- `assembleDebug` passed. 29 unit tests passed (3 new in `PlaceSearchTest`). All 27 emulator tests passed on API 37. `lintDebug` reported 0 errors and 36 warnings, after 10 unused strings were removed.
+- In one earlier full run, `RideFlowTest.bookCheckInFromScreenshotsAndFinishDemo` timed out once. It passed on its own and again in the next full run, so it is probably timing-sensitive (flaky).
+- Checked by hand on the emulator at 02:15:
+  - Home is in the requested order.
+  - Typing `Tim Hortons` suggested "Tim Hortons, Fredericton, NB, Canada".
+  - SUB, 18:00–18:30, **Plan my ride** opened **Available times** with the 18:00 ride selected, ride info, and a driving route of 2.6 km / 6 min.
+  - **Confirm ride** opened **Your Ride** with Tim Hortons as the destination.
+  - **Safety & Help** opened. Tapping **Text 911** did nothing, and the app stayed on that screen.
+- Not yet verified: a physical phone, Android 8 (API 26), and destination search with no network.
+
+## Ride reminders and student location, November 27, 2026
+
+- `assembleDebug` passed. 26 unit tests passed, 10 of them new (`ReminderTimingTest` 6, `GeoMathTest` 4). All 24 emulator tests passed on API 37. `lintDebug` reported 0 errors and 32 warnings.
+- `RideFlowTest` used to tap the 18:00 time row by screen position. The new Home button moved the popup, so the test now selects the row with `ListPopupWindow.performItemClick`.
+- Checked by hand on the API 37 emulator using simulated GPS (`adb emu geo fix`), with screenshots in `.verification/`:
+  - **Nearest pickup to me:** the location prompt appeared only after the tap. Choosing "While using the app" selected the SUB (470 m, about 6 min walk).
+  - **Reminders:**
+    - Turn on reminders → Allow → the status changed to "Reminders: 30 and 10 minutes before departure".
+    - Send a test reminder → the notification arrived with ride details.
+    - Tapping it opened Your Ride.
+    - WorkManager jobs were scheduled for the booking.
+  - **Track me to pickup:**
+    - Showed the green dot, a dashed walking route along campus paths, and "You're 470 m from SUB · about 6 min walk".
+    - Moving closer updated it (170 m, 3 min).
+    - At the SUB it showed "You're at Student Union Building (SUB)" and the pickup alert notification arrived.
+  - **Lifecycle check (`dumpsys location`):** CampusLift held 1 location request while tracking with the screen visible, 0 while another app was on top, 1 again after returning, and 0 after Stop tracking.
+- Not yet verified: a physical phone, Android 8–12 (no notification permission there), reminders firing at their real 30- and 10-minute times (only the test reminder was observed), and reminders after a phone restart.
+
+## MapLibre + OpenStreetMap maps, November 24, 2026
+
+- osmdroid replaced by MapLibre Native 11.13.5 (`ui/CampusMap.kt`) with OpenFreeMap's OpenStreetMap style (optional MapTiler key, debug only). MapLibre 13.7.1 was tried first and failed: its Kotlin 2.2 metadata cannot be read by this project's Kotlin 2.0.21.
+- OpenRouteService moved from the shut-down `api.openrouteservice.org` (it answered 410 Gone) to `api.heigit.org/openrouteservice`. The existing key returned 200 there.
+- `assembleDebug`, 16 unit tests, 24 emulator tests (API 37) and `lintDebug` (0 errors, 31 warnings) all passed.
+- Checked by hand on the API 37 emulator with screenshots in `.verification/`:
+  - The pickup map shows the three pins with labels. Tapping J. Currie highlighted it, showed its name and enabled **Use this pickup**, and choosing a pin filled in the Pickup dropdown.
+  - Home showed live routes on the map: SUB → Regent Mall (2.9 km, 7 min) and SUB → Downtown (2.8 km, 6 min).
+- Dragging that starts on a map moves the map instead of scrolling the page. This is intentional, so the map stays interactive.
+- Not yet verified: a physical phone, Android 8 (API 26), the MapTiler style, and the Your Ride map during a live QR demo ride (emulator tests cover its route, pins and fallback).
+
 ## Phase One time picker and ride flow
 
 - Debug APK built. All 16 unit tests passed, and Android lint reported zero errors.

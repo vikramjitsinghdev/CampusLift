@@ -10,31 +10,24 @@
     <string name="pickup_map_hint">Tap a pin to see the pickup name.</string>
     <string name="use_pickup">Use this pickup</string>
     <string name="safety_help">Safety &amp; Help</string>
-    <string name="safety_help_text">Wait at the selected pickup in a well-lit spot. Before boarding, match your driver and license plate to Your Ride. If they do not match, stay at the pickup and contact SafeRide.</string>
-    <string name="review_ride">Review ride</string>
-    <string name="confirm_booking">Confirm booking</string>
-    <string name="booking_review">%1$s → %2$s\nDeparture: %3$s\nDriver: %4$s\nVehicle: %5$s</string>
     <string name="ride_journey">Booked → Checked in → In progress → Completed\nCurrent step: %1$s</string>
-    <string name="subtitle">Your safer way around campus • Demo student</string>
     <string name="pickup">Pickup</string>
     <string name="destination">Destination</string>
     <string name="ride_date">Date</string>
     <string name="date_button">%1$s  ▾</string>
     <string name="pick_date">Choose your ride date</string>
-    <string name="find_ride">Plan Ride</string>
+    <string name="find_ride">Plan my ride</string>
     <string name="my_rides">My Rides</string>
     <string name="book_ride">Book Ride</string>
     <string name="view_ride">View Ride</string>
     <string name="cancel_ride">Cancel Ride</string>
     <string name="back">Back</string>
     <string name="loading">Loading SafeRide schedule…</string>
-    <string name="ready">Choose your pickup, destination, date and time.</string>
+    <string name="ready">Choose your pickup, search for your destination, then pick a date and time.</string>
     <string name="searching">Searching…</string>
-    <string name="no_rides">No rides left on this date. Choose another date.</string>
     <string name="no_bookings">No active rides. Book a ride from Home to get started.</string>
     <string name="no_completed">No completed rides yet.</string>
     <string name="no_cancelled">No cancelled rides.</string>
-    <string name="same_location">Choose different pickup and destination locations.</string>
     <string name="database_error">Unable to load SafeRide schedule right now. Tap Retry loading to try again.</string>
     <string name="operation_error">Something went wrong. Please try again.</string>
     <string name="search_error">Unable to load available rides right now. Try Plan Ride again.</string>
@@ -76,7 +69,6 @@
     <string name="demo_tracking">Simulated tracking · %1$d%%</string>
     <string name="demo_arrived">Simulated arrival · End the ride to complete it</string>
     <string name="demo_direct_path">Simulated path between stops</string>
-    <string name="demo_vehicle">Demo vehicle</string>
     <string name="end_demo_ride">End demo ride</string>
     <string name="booking_card">%1$s\n%2$s → %3$s\nDriver: %4$s • %5$s</string>
     <string name="booking_card_unavailable">%1$s • Departure no longer scheduled\n%2$s → %3$s\nDriver: %4$s • %5$s</string>
@@ -87,14 +79,12 @@
     <string name="departure_day_time">%1$s %2$s</string>
     <string name="map_attribution">Map © OpenStreetMap contributors • Route: OpenRouteService</string>
     <string name="route_map">Driving route from selected pickup to destination</string>
-    <string name="results_for">Available times • %1$s</string>
     <string name="retry">Retry loading</string>
     <string name="demo_schedule">Demo schedule: SafeRide times repeat every day for demonstration; these are not live rides.</string>
-    <string name="welcome">Welcome to Campus Lift</string>
-    <string name="plan_title">Plan Your SafeRide</string>
+    <string name="welcome">Welcome to CampusLift</string>
+    <string name="plan_title">Plan your schedule</string>
     <string name="select_pickup">Select pickup location</string>
-    <string name="select_destination">Select destination</string>
-    <string name="select_locations">Please select a pickup and destination.</string>
+    <string name="select_locations">Choose a pickup, search for a destination, then pick a date and time.</string>
     <string name="static_preview">Supplied route preview image</string>
     <string name="preview_fallback">Supplied route preview • illustrative, not live. Times printed in the image are from the reference screenshot, not current estimates.</string>
     <string name="preview_unavailable">Route preview unavailable. You can still search and book rides.</string>
@@ -110,4 +100,79 @@
     <string name="tab_completed">Completed</string>
     <string name="tab_cancelled">Cancelled</string>
     <string name="tab_with_count">%1$s (%2$d)</string>
+
+    <!-- Destination search -->
+    <string name="destination_hint">Search any place in Fredericton</string>
+    <string name="destination_searching">Searching places…</string>
+    <string name="destination_no_results">No places found nearby. Try another name or check the spelling.</string>
+    <string name="destination_search_error">Place search isn\'t available right now. Check your connection and try again.</string>
+    <string name="destination_same_as_pickup">That\'s your pickup. Search for where you want to go.</string>
+    <string name="destination_chosen">Destination: %1$s</string>
+    <string name="campus_place_label">%1$s, UNB Fredericton</string>
+
+    <!-- Available times screen -->
+    <string name="plan_screen_title">Available times</string>
+    <string name="plan_summary">%1$s → %2$s\n%3$s · %4$s</string>
+    <string name="ride_info">Ride info</string>
+    <string name="ride_info_empty">Select a time above to see the ride details.</string>
+    <string name="ride_info_text">%1$s from %2$s\nTo: %3$s\nDriver: %4$s\nVehicle: %5$s\nSeats left: %6$d</string>
+    <string name="select_ride">Select</string>
+    <string name="selected_ride">Selected</string>
+    <string name="confirm_ride">Confirm ride</string>
+    <string name="plan_route_unavailable">Live driving directions aren\'t available right now. The map shows your pickup and destination.</string>
+    <string name="plan_no_times">No rides leave in this window any more. Go back and choose another time or date.</string>
+
+    <!-- Safety & Help screen -->
+    <string name="safety_intro">SafeRide is here to get you home safely. Before and during your ride:</string>
+    <string name="safety_tip_wait">Wait at your pickup in a well-lit, public spot. Use Track me to pickup to see how far you are.</string>
+    <string name="safety_tip_match">Before you get in, check the driver\'s name, the vehicle and the licence plate on Your Ride. If they don\'t match, don\'t get in.</string>
+    <string name="safety_tip_qr">Scan each other\'s QR codes at pickup, so both you and the driver know it\'s the right ride.</string>
+    <string name="safety_tip_share">Tell a friend which ride you booked and when you expect to arrive.</string>
+    <string name="safety_tip_emergency">If you feel unsafe or there is an emergency, get to a safe place and contact 911.</string>
+    <string name="safety_tip_bullet">•  %1$s</string>
+    <string name="emergency_title">Emergency</string>
+    <string name="text_911">Text 911</string>
+    <string name="call_911">Call 911</string>
+    <string name="emergency_demo_note">Demo buttons: they don\'t call or text anyone. In a real emergency, dial 911 on your phone.</string>
+
+    <!-- Ride reminders and pickup alerts -->
+    <string name="channel_reminders">Ride reminders</string>
+    <string name="channel_reminders_description">Reminders before your SafeRide leaves.</string>
+    <string name="channel_pickup">Pickup alerts</string>
+    <string name="channel_pickup_description">Tells you when you reach your pickup spot.</string>
+    <plurals name="reminder_title">
+        <item quantity="one">Your SafeRide leaves in %d minute</item>
+        <item quantity="other">Your SafeRide leaves in %d minutes</item>
+    </plurals>
+    <string name="reminder_title_now">Your SafeRide is leaving now</string>
+    <string name="reminder_title_later">Your SafeRide leaves %1$s</string>
+    <string name="reminder_text">%1$s from %2$s to %3$s</string>
+    <string name="reminder_details">%1$s from %2$s to %3$s\nDriver %4$s · %5$s\nHead to %2$s now.</string>
+    <string name="reminder_demo">Test reminder</string>
+    <string name="reminders_on">Reminders: 30 and 10 minutes before departure.</string>
+    <string name="reminders_off">Reminders are off. Turn them on to get a notification before your ride leaves.</string>
+    <string name="turn_on_reminders">Turn on reminders</string>
+    <string name="send_test_reminder">Send a test reminder</string>
+    <string name="test_reminder_sent">A test reminder will arrive in about 5 seconds.</string>
+    <string name="arrival_title">You\'re at your pickup</string>
+    <string name="arrival_text">Wait at %1$s for your ride (%2$s).</string>
+
+    <!-- Student location -->
+    <string name="nearest_pickup_button">Nearest pickup to me</string>
+    <string name="location_finding">Finding your location…</string>
+    <string name="location_denied">Location permission is off. You can still choose a pickup from the list.</string>
+    <string name="location_off">Location is turned off on this phone. Turn it on in quick settings, then try again.</string>
+    <string name="location_timeout">Couldn\'t get your location. Try again outdoors or near a window.</string>
+    <string name="location_unavailable">Location isn\'t available on this phone right now.</string>
+    <string name="location_far">You\'re %1$s from the nearest pickup, so none was selected. Choose a pickup from the list.</string>
+    <string name="nearest_pickup_result">Nearest pickup: %1$s · %2$s away · about %3$d min walk</string>
+    <string name="pickup_distance">%1$s · %2$s from you</string>
+    <string name="distance_m">%d m</string>
+    <string name="distance_km">%.1f km</string>
+    <string name="track_me">Track me to pickup</string>
+    <string name="stop_tracking">Stop tracking</string>
+    <string name="walk_status">You\'re %1$s from %2$s · about %3$d min walk.</string>
+    <string name="walk_status_far">You\'re %1$s from %2$s, too far for a walking route.</string>
+    <string name="arrived_status">You\'re at %1$s. Wait here for your ride.</string>
+    <string name="tracking_note">Your location stays on this phone and is only used while this screen is open.</string>
 </resources>

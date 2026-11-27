@@ -23,7 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.osmdroid.views.MapView
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
@@ -85,7 +84,10 @@ class RideDetailsRouteTest {
                         it.findViewById<View>(R.id.retryRoute).visibility == View.GONE
                 }
                 scenario.onActivity {
-                    assertEquals(3, it.findViewById<MapView>(R.id.map).overlays.size)
+                    // Exactly one live route (both points) with a pickup and a destination pin.
+                    assertEquals(2, it.routeMap.route.size)
+                    assertEquals(listOf(false, true), it.routeMap.stops.map { stop -> stop.isDestination })
+                    assertEquals(null, it.routeMap.vehicle)
                 }
             }
         }

@@ -65,6 +65,32 @@ class MigrationTest {
         }
     }
 
+    @Test fun version4BookingKeepsEverythingAndHasNoDropoff() {
+        val dbName = "campuslift-v4-upgrade-${UUID.randomUUID()}.db"
+        try {
+            helper.createDatabase(dbName, 4).apply {
+                execSQL("INSERT INTO locations (locationId, name, latitude, longitude) VALUES (4, 'SUB', 45.9, -66.6), (6, 'Mall', 45.93, -66.66)")
+                execSQL("INSERT INTO drivers (driverId, name, carModel, phone, plate) VALUES (1, 'Driver', 'Van', '555-0100', 'P-1')")
+                execSQL("INSERT INTO rides (rideId, driverId, pickupId, destinationId, departureTime, totalSeats, retired) VALUES (2, 1, 4, 6, '18:00', 4, 0)")
+                execSQL("""INSERT INTO bookings (rideId, studentId, serviceDate, status, demoStage, pickupId, destinationId, pickup, destination,
+                    driverName, carModel, phone, plate, departureTime) VALUES (2, 1, '2026-11-20', 'confirmed', 0, 4, 6, 'SUB', 'Mall',
+                    'Driver', 'Van', '555-0100', 'P-1', '18:00')""")
+                close()
+            }
+            val db = helper.runMigrationsAndValidate(dbName, 5, true, AppDatabase.MIGRATION_4_5)
+            db.query("SELECT destination, departureTime, dropoffLatitude, dropoffLongitude FROM bookings").use { row ->
+                assertTrue(row.moveToFirst())
+                assertEquals("Mall", row.getString(0))
+                assertEquals("18:00", row.getString(1))
+                assertTrue(row.isNull(2))
+                assertTrue(row.isNull(3))
+            }
+            db.close()
+        } finally {
+            context.deleteDatabase(dbName)
+        }
+    }
+
     @Test fun version3UpgradeBackfillsBookingSnapshotsAndSurvivesSyncSeed() = runBlocking {
         val dbName = "campuslift-v3-upgrade-${UUID.randomUUID()}.db"
         try {
@@ -80,7 +106,7 @@ class MigrationTest {
             helper.runMigrationsAndValidate(dbName, 4, true, AppDatabase.MIGRATION_3_4).close()
 
             val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+                .addMigrations(*AppDatabase.ALL_MIGRATIONS)
                 .build()
             try {
                 // Real seed sync overwrites driver/location/ride rows with current JSON assets,

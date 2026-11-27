@@ -52,7 +52,7 @@ class MainViewModelTest {
                     "2026-11-17" -> gateDate2.await()
                     else -> gateDate3.await()
                 }
-            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime) =
+            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime, dropoff: Location?) =
                 BookResult.SUCCESS to 1
             override suspend fun route(pickup: Location, destination: Location) =
                 RouteResult.Failure(RouteError.MISSING_KEY)
@@ -87,7 +87,7 @@ class MainViewModelTest {
             override suspend fun syncAndLoadLocations() = listOf(pickup) to listOf(destination)
             override suspend fun availableRides(pickupId: Int, destinationId: Int, serviceDate: String, time: ScheduleTime) =
                 listOf(card(serviceDate))
-            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime): Pair<BookResult, Int?> {
+            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime, dropoff: Location?): Pair<BookResult, Int?> {
                 bookedCalled = true
                 return BookResult.SUCCESS to 1
             }
@@ -113,7 +113,7 @@ class MainViewModelTest {
                 if (calls > 1) throw IllegalStateException("refresh failed")
                 return listOf(card(serviceDate))
             }
-            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime) =
+            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime, dropoff: Location?) =
                 BookResult.SUCCESS to 42
             override suspend fun route(pickup: Location, destination: Location) =
                 RouteResult.Failure(RouteError.MISSING_KEY)
@@ -137,7 +137,7 @@ class MainViewModelTest {
                 if (failSearch) throw IllegalStateException("search boom")
                 return listOf(card(serviceDate))
             }
-            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime): Pair<BookResult, Int?> {
+            override suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime, dropoff: Location?): Pair<BookResult, Int?> {
                 throw IllegalStateException("book boom")
             }
             override suspend fun route(pickup: Location, destination: Location) =

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Safety & Help: tips plus showcase emergency buttons (they don't call or text). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/background">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" />
+    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/safety_intro"
+                android:textColor="@color/ink" android:textSize="17sp" android:paddingBottom="12dp" />
+            <LinearLayout android:id="@+id/tips" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+                android:background="@drawable/bg_ride_card" android:padding="20dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/emergency_title"
+                android:textSize="20sp" android:textStyle="bold" android:textColor="@color/campus_red" android:paddingTop="24dp" android:paddingBottom="8dp"
+                android:accessibilityHeading="true" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/call911" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="64dp" android:textSize="18sp" android:text="@string/call_911" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/text911" style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:textSize="18sp"
+                android:layout_marginTop="8dp" android:text="@string/text_911" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/emergency_demo_note" android:paddingTop="12dp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

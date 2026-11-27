@@ -34,6 +34,8 @@ data class HomeState(
     val searched: Boolean = false,
     val pickupId: Int? = null,
     val destinationId: Int? = null,
+    /** The destination the student searched for (any place in the service area). */
+    val destination: Location? = null,
     val route: RouteResult? = null,
     val routing: Boolean = false,
     val message: Int? = null,
@@ -42,8 +44,9 @@ data class HomeState(
 
 internal interface RideGateway {
     suspend fun syncAndLoadLocations(): Pair<List<Location>, List<Location>>
+    /** Departures for the trip. The Room version uses every ride from the pickup, since the drop-off is searched. */
     suspend fun availableRides(pickupId: Int, destinationId: Int, serviceDate: String, time: ScheduleTime): List<RideListItem>
-    suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime): Pair<BookResult, Int?>
+    suspend fun bookRide(rideId: Int, studentId: Int, serviceDate: String, time: ScheduleTime, dropoff: Location?): Pair<BookResult, Int?>
     suspend fun route(pickup: Location, destination: Location): RouteResult
 }
 
@@ -61,16 +64,17 @@ private class RoomRideGateway(private val application: Application) : RideGatewa
         destinationId: Int,
         serviceDate: String,
         time: ScheduleTime
-    ): List<RideListItem> = db.dao().shiftRides(pickupId, destinationId, serviceDate, time)
+    ): List<RideListItem> = db.dao().shiftRidesFrom(pickupId, serviceDate, time)
 
     override suspend fun bookRide(
         rideId: Int,
         studentId: Int,
         serviceDate: String,
-        time: ScheduleTime
+        time: ScheduleTime,
+        dropoff: Location?
     ): Pair<BookResult, Int?> {
         val dao = db.dao()
-        val result = dao.bookRide(rideId, studentId, serviceDate, time)
+        val result = dao.bookRide(rideId, studentId, serviceDate, time, dropoff)
         val bookingId = if (result == BookResult.SUCCESS) {
             dao.confirmedBookingId(rideId, studentId, serviceDate)
         } else null
@@ -134,7 +138,8 @@ class MainViewModel internal constructor(
             it.copy(
                 searching = valid, searched = false, route = null, slot = null,
                 rides = emptyList(), routing = false,
-                pickupId = pickup?.locationId, destinationId = destination?.locationId
+                pickupId = pickup?.locationId, destinationId = destination?.locationId,
+                destination = destination
             )
         }
         if (valid) fetchRides()
@@ -174,7 +179,8 @@ class MainViewModel internal constructor(
         mutableState.update { it.copy(booking = true) }
         viewModelScope.launch {
             try {
-                val (result, bookingId) = gateway.bookRide(ride.rideId, DemoStudent.ID, ride.serviceDate, now())
+                val (result, bookingId) = gateway.bookRide(ride.rideId, DemoStudent.ID, ride.serviceDate, now(),
+                    current.destination)
                 val message = when (result) {
                     BookResult.SUCCESS -> R.string.book_success
                     BookResult.ALREADY_BOOKED -> R.string.already_booked
@@ -217,7 +223,7 @@ class MainViewModel internal constructor(
         mutableState.update { it.copy(searching = true) }
         ridesJob = viewModelScope.launch {
             try {
-                val rides = gateway.availableRides(pickupId, destinationId, date, now())
+                val rides = forTrip(gateway.availableRides(pickupId, destinationId, date, now()))
                 mutableState.update { s ->
                     if (s.pickupId == pickupId && s.destinationId == destinationId &&
                         s.date == date && ridesRequestSeq == seq
@@ -246,7 +252,7 @@ class MainViewModel internal constructor(
         if (current.date != serviceDate) return
         val seq = ++ridesRequestSeq
         try {
-            val rides = gateway.availableRides(pickupId, destinationId, serviceDate, now())
+            val rides = forTrip(gateway.availableRides(pickupId, destinationId, serviceDate, now()))
             mutableState.update { s ->
                 if (s.pickupId == pickupId && s.destinationId == destinationId &&
                     s.date == serviceDate && ridesRequestSeq == seq
@@ -287,6 +293,12 @@ class MainViewModel internal constructor(
                 }
             }
         }
+    }
+
+    /** Ride cards show the student's own destination, not the vehicle's usual one. */
+    private fun forTrip(rides: List<RideListItem>): List<RideListItem> {
+        val name = mutableState.value.destination?.name ?: return rides
+        return rides.map { it.copy(destination = name) }
     }
 
     fun messageShown() { mutableState.update { it.copy(message = null) } }

@@ -3,14 +3,13 @@ package com.campuslift.app
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import android.view.View
-import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
 import android.widget.Spinner
 import android.widget.TextView
@@ -23,6 +22,8 @@ import com.campuslift.app.data.AppDatabase
 import com.campuslift.app.data.DemoStudent
 import com.campuslift.app.data.RideState
 import com.campuslift.app.data.ScheduleTime
+import com.campuslift.app.data.ServiceShift
+import com.campuslift.app.routing.Place
 import com.campuslift.app.ui.MainViewModel
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.runBlocking
@@ -32,60 +33,73 @@ import org.junit.runner.RunWith
 import java.io.File
 
 private const val SUB = "Student Union Building (SUB)"
-private const val MALL = "Regent Mall"
 
-/** Drives the real screens: calendar date, available times, booking, Ride Details, cancel, My Rides. */
+/** A searched destination, as if picked from the search bar (no network needed in the test). */
+private val TIM_HORTONS = Place("Tim Hortons", "Tim Hortons, Fredericton, NB, Canada", 45.939511, -66.661042)
+
+/**
+ * Drives the real screens: Home (pickup, searched destination, date, time) → Available times
+ * (select, ride info, map, Confirm ride) → Your Ride → cancel → My Rides.
+ */
 @RunWith(AndroidJUnit4::class)
 class RideFlowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val db = AppDatabase.getInstance(context)
 
-    @Test fun pickDateBookSeeRideDetailsCancelAndFindItInHistory() = runBlocking {
+    @Test fun planMyRideConfirmSeeYourRideCancelAndFindItInHistory() = runBlocking {
         db.syncSeed(context)
         db.dao().clearAllBookings()
         val tomorrow = ScheduleTime.now().tomorrow
-        // Catches the Ride Details screen that should open by itself after booking.
-        val monitor = instrumentation.addMonitor(RideDetailsActivity::class.java.name, null, false)
+        val planMonitor = instrumentation.addMonitor(PlanRideActivity::class.java.name, null, false)
+        val detailsMonitor = instrumentation.addMonitor(RideDetailsActivity::class.java.name, null, false)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { home ->
                 await(home) { it.findViewById<Spinner>(R.id.pickup).count > 1 }
-                // Pressing Plan Ride with the placeholders selected must not book anything.
+                // Plan my ride with nothing chosen must not open anything or book anything.
                 home.onActivity { it.findViewById<View>(R.id.findRide).performClick() }
-                assertTrue(db.dao().allBookings(DemoStudent.ID).isEmpty())
+                assertNull(planMonitor.waitForActivityWithTimeout(500))
 
-                // Choose tomorrow (what the calendar does), then search.
-                home.onActivity {
-                    ViewModelProvider(it)[MainViewModel::class.java].setDate(tomorrow)
-                    planRide(it)
-                }
+                home.onActivity { chooseTrip(it, tomorrow) }
                 chooseTimeAndPlan(home)
-                await(home) {
-                    it.findViewById<TextView>(R.id.details)?.text?.startsWith("Tomorrow 18:00") == true &&
-                        it.findViewById<RecyclerView>(R.id.rides).adapter?.itemCount == 1 && routeShown(it)
-                }
-                home.onActivity { it.findViewById<View>(R.id.action).performClick() }
-                assertTrue(db.dao().allBookings(DemoStudent.ID).isEmpty())
-                tapText(context.getString(R.string.confirm_booking))
-
-                val details = monitor.waitForActivityWithTimeout(15000)
-                assertNotNull("Ride Details should open after booking", details)
-                assertEquals(tomorrow, db.dao().activeBookings(DemoStudent.ID, ScheduleTime.now()).single().serviceDate)
-                waitUntil("ride details") { details.findViewById<View>(R.id.rideCard).visibility == View.VISIBLE && routeShown(details) }
-                instrumentation.runOnMainSync {
-                    assertEquals("Ride confirmed", details.findViewById<TextView>(R.id.status).text.toString())
-                    assertEquals("Tomorrow 18:00", details.findViewById<TextView>(R.id.departure).text.toString())
-                    assertEquals(SUB, details.findViewById<TextView>(R.id.activePickup).text.toString())
-                    assertEquals(MALL, details.findViewById<TextView>(R.id.activeDestination).text.toString())
-                    details.findViewById<View>(R.id.cancelRide).performClick()
-                }
-                waitUntil("cancelled status") {
-                    details.findViewById<TextView>(R.id.status).text.toString() == "Ride cancelled" &&
-                        details.findViewById<View>(R.id.cancelRide).visibility == View.GONE
-                }
-                instrumentation.runOnMainSync { details.finish() }
             }
-            assertEquals(4, db.dao().seatsLeft(2, tomorrow))
+            val plan = planMonitor.waitForActivityWithTimeout(15000) as PlanRideActivity?
+            assertNotNull("Available times should open after Plan my ride", plan)
+            plan!!
+            waitUntil("available times") {
+                (plan.findViewById<RecyclerView>(R.id.rides).adapter?.itemCount ?: 0) > 0 &&
+                    plan.findViewById<View>(R.id.confirmRide).isEnabled
+            }
+            instrumentation.runOnMainSync {
+                val info = plan.findViewById<TextView>(R.id.rideInfo).text.toString()
+                assertTrue(info, info.startsWith("Tomorrow 18:"))
+                assertTrue(info, info.contains("To: Tim Hortons"))
+                // The map shows the pickup and the searched destination.
+                assertEquals(listOf(SUB, "Tim Hortons"), plan.routeMap.stops.map { it.name })
+                assertEquals(listOf(false, true), plan.routeMap.stops.map { it.isDestination })
+                plan.findViewById<View>(R.id.confirmRide).performClick()
+            }
+
+            val details = detailsMonitor.waitForActivityWithTimeout(15000)
+            assertNotNull("Your Ride should open after Confirm ride", details)
+            waitUntil("Available times closes") { plan.isFinishing || plan.isDestroyed }
+            val booking = db.dao().activeBookings(DemoStudent.ID, ScheduleTime.now()).single()
+            assertEquals(tomorrow, booking.serviceDate)
+            assertEquals("Tim Hortons", booking.destination)
+            assertEquals(TIM_HORTONS.latitude, booking.dropoffLatitude!!, 0.0)
+            waitUntil("ride details") { details.findViewById<View>(R.id.rideCard).visibility == View.VISIBLE }
+            instrumentation.runOnMainSync {
+                assertEquals("Ride confirmed", details.findViewById<TextView>(R.id.status).text.toString())
+                assertTrue(details.findViewById<TextView>(R.id.departure).text.toString().startsWith("Tomorrow 18:"))
+                assertEquals(SUB, details.findViewById<TextView>(R.id.activePickup).text.toString())
+                assertEquals("Tim Hortons", details.findViewById<TextView>(R.id.activeDestination).text.toString())
+                details.findViewById<View>(R.id.cancelRide).performClick()
+            }
+            waitUntil("cancelled status") {
+                details.findViewById<TextView>(R.id.status).text.toString() == "Ride cancelled" &&
+                    details.findViewById<View>(R.id.cancelRide).visibility == View.GONE
+            }
+            instrumentation.runOnMainSync { details.finish() }
 
             ActivityScenario.launch(MyRidesActivity::class.java).use { history ->
                 await(history) { it.findViewById<TabLayout>(R.id.tabs).getTabAt(2)?.text == "Cancelled (1)" }
@@ -99,29 +113,68 @@ class RideFlowTest {
             }
             assertEquals(1, db.dao().bookingsIn(RideState.CANCELLED, DemoStudent.ID, ScheduleTime.now()).size)
         } finally {
-            instrumentation.removeMonitor(monitor)
+            instrumentation.removeMonitor(planMonitor)
+            instrumentation.removeMonitor(detailsMonitor)
             db.dao().clearAllBookings()
         }
     }
 
-    @Test fun homeScreenWorksInLandscape() = runBlocking {
+    @Test fun homeAndAvailableTimesWorkInLandscape() = runBlocking {
         db.syncSeed(context)
         val tomorrow = ScheduleTime.now().tomorrow
-        ActivityScenario.launch(MainActivity::class.java).use { home ->
-            home.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-            await(home) {
-                it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-                    it.findViewById<Spinner>(R.id.pickup).count > 1
+        val planMonitor = instrumentation.addMonitor(PlanRideActivity::class.java.name, null, false)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { home ->
+                home.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                await(home) {
+                    it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                        it.findViewById<Spinner>(R.id.pickup).count > 1
+                }
+                home.onActivity { chooseTrip(it, tomorrow) }
+                await(home) { it.findViewById<View>(R.id.timeSlot).isEnabled }
+                home.onActivity { ViewModelProvider(it)[MainViewModel::class.java].selectSlot(ServiceShift.slotOf("18:00")!!) }
+                await(home) { it.findViewById<View>(R.id.findRide).isEnabled }
+                home.onActivity { it.findViewById<View>(R.id.findRide).performClick() }
+                val plan = planMonitor.waitForActivityWithTimeout(15000)
+                assertNotNull(plan)
+                waitUntil("ride cards in landscape") {
+                    (plan.findViewById<RecyclerView>(R.id.rides).findViewHolderForAdapterPosition(0)?.itemView?.height ?: 0) > 0
+                }
+                instrumentation.runOnMainSync { plan.finish() }
             }
-            home.onActivity {
-                ViewModelProvider(it)[MainViewModel::class.java].setDate(tomorrow)
-                planRide(it)
+        } finally {
+            instrumentation.removeMonitor(planMonitor)
+        }
+    }
+
+    @Test fun homeButtonsOpenMyRidesAndSafetyAndEmergencyButtonsDoNothing() {
+        val myRides = instrumentation.addMonitor(MyRidesActivity::class.java.name, null, false)
+        val safety = instrumentation.addMonitor(SafetyActivity::class.java.name, null, false)
+        // Anything that would dial, call or text is caught here (and blocked) so the test can check it never happens.
+        val emergency = instrumentation.addMonitor(IntentFilter().apply {
+            addAction(Intent.ACTION_DIAL); addAction(Intent.ACTION_CALL); addAction(Intent.ACTION_SENDTO); addAction(Intent.ACTION_VIEW)
+        }, null, true)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { home ->
+                home.onActivity { it.findViewById<View>(R.id.myRides).performClick() }
+                instrumentation.waitForMonitorWithTimeout(myRides, 10000).also { assertNotNull(it) }?.finish()
+                home.onActivity { it.findViewById<View>(R.id.safetyHelp).performClick() }
+                val screen = instrumentation.waitForMonitorWithTimeout(safety, 10000)
+                assertNotNull("Safety & Help should open", screen)
+                instrumentation.runOnMainSync {
+                    assertEquals(5, screen.findViewById<android.view.ViewGroup>(R.id.tips).childCount)
+                    screen.findViewById<View>(R.id.call911).performClick()
+                    screen.findViewById<View>(R.id.text911).performClick()
+                }
+                instrumentation.waitForIdleSync()
+                assertEquals("Showcase buttons must not call or text", 0, emergency.hits)
+                assertFalse(screen.isFinishing)
+                instrumentation.runOnMainSync { screen.finish() }
             }
-            await(home) { it.findViewById<View>(R.id.timeSlot).isEnabled }
-            home.onActivity { ViewModelProvider(it)[MainViewModel::class.java].selectSlot(6) }
-            await(home) { it.findViewById<View>(R.id.findRide).isEnabled }
-            home.onActivity { it.findViewById<View>(R.id.findRide).performClick() }
-            await(home) { (it.findViewById<View>(R.id.action)?.height ?: 0) > 0 }
+        } finally {
+            instrumentation.removeMonitor(myRides)
+            instrumentation.removeMonitor(safety)
+            instrumentation.removeMonitor(emergency)
         }
     }
 
@@ -175,11 +228,14 @@ class RideFlowTest {
         }
     }
 
-    private fun planRide(activity: MainActivity) {
+    /** SUB as pickup, a searched place as destination, and [date] as the shift date. */
+    private fun chooseTrip(activity: MainActivity, date: String) {
+        val model = ViewModelProvider(activity)[MainViewModel::class.java]
+        model.setDate(date)
         val pickup = activity.findViewById<Spinner>(R.id.pickup)
-        val destination = activity.findViewById<Spinner>(R.id.destination)
         pickup.setSelection((0 until pickup.count).first { pickup.getItemAtPosition(it) == SUB })
-        destination.setSelection((0 until destination.count).first { destination.getItemAtPosition(it) == MALL })
+        // What choosing a suggestion in the search bar does.
+        model.selectTrip(model.state.value.pickups.first { it.name == SUB }, TIM_HORTONS.toLocation())
     }
 
     private fun chooseTimeAndPlan(home: ActivityScenario<MainActivity>) {
@@ -187,15 +243,10 @@ class RideFlowTest {
         home.onActivity { it.findViewById<View>(R.id.timeSlot).performClick() }
         val unavailable = findText("15:00–15:30 · Unavailable")
         assertFalse(unavailable.isEnabled)
-        val bounds = Rect()
-        findText("18:00–18:30").getBoundsInScreen(bounds)
-        val pressedAt = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(pressedAt, SystemClock.uptimeMillis(), action,
-                bounds.exactCenterX(), bounds.exactCenterY(), 0)
-            instrumentation.sendPointerSync(event)
-            event.recycle()
-        }
+        // The 18:00 row is shown and enabled; pick it by position so the test doesn't depend on
+        // where the popup is drawn (above or below the button, which changes with the layout).
+        assertTrue(findText("18:00–18:30").isEnabled)
+        home.onActivity { assertTrue(it.timeMenu!!.performItemClick(ServiceShift.slotOf("18:00")!!)) }
         await(home) { it.findViewById<View>(R.id.findRide).isEnabled }
         home.onActivity { it.findViewById<View>(R.id.findRide).performClick() }
     }
@@ -217,11 +268,6 @@ class RideFlowTest {
         val node = findText(text)
         assertTrue(node.performAction(ACTION_CLICK) || node.parent?.performAction(ACTION_CLICK) == true)
     }
-
-    /** With an ORS key and network the live map is shown; otherwise the supplied screenshot. */
-    private fun routeShown(activity: Activity) =
-        activity.findViewById<View>(R.id.routePreview).visibility == View.VISIBLE ||
-            activity.findViewById<View>(R.id.map).visibility == View.VISIBLE
 
     private fun <T : Activity> await(scenario: ActivityScenario<T>, condition: (T) -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 20000

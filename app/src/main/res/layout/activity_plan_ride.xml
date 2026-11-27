@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Available times: pick a departure, see ride info and the route, then Confirm ride. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/background">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" />
+    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingHorizontal="24dp" android:paddingBottom="16dp">
+            <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/ink" android:textSize="16sp" android:lineSpacingExtra="4dp" android:paddingBottom="12dp" />
+            <ProgressBar android:id="@+id/progress" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center_horizontal" />
+            <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:visibility="gone" android:accessibilityLiveRegion="polite" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rides" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false" />
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ride_info"
+                android:textSize="18sp" android:textStyle="bold" android:textColor="@color/ink" android:paddingTop="16dp" android:paddingBottom="8dp"
+                android:accessibilityHeading="true" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+                android:background="@drawable/bg_ride_card" android:padding="16dp">
+                <TextView android:id="@+id/rideInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/ride_info_empty" android:lineSpacingExtra="4dp" android:accessibilityLiveRegion="polite" />
+                <TextView android:id="@+id/routeInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:paddingTop="8dp" android:textColor="@color/route_blue" android:accessibilityLiveRegion="polite" />
+            </LinearLayout>
+
+            <org.maplibre.android.maps.MapView android:id="@+id/map" app:maplibre_renderTextureMode="true"
+                android:layout_width="match_parent" android:layout_height="320dp" android:layout_marginTop="16dp"
+                android:contentDescription="@string/route_map" />
+            <TextView android:id="@+id/attribution" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/map_attribution" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/demo_schedule" android:paddingTop="12dp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <com.google.android.material.button.MaterialButton android:id="@+id/confirmRide" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="56dp" android:layout_marginHorizontal="24dp" android:layout_marginVertical="12dp" android:text="@string/confirm_ride" android:enabled="false" />
+</LinearLayout>

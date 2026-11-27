@@ -81,7 +81,14 @@ data class Booking(
     @ColumnInfo(defaultValue = "''") val carModel: String = "",
     @ColumnInfo(defaultValue = "''") val phone: String = "",
     val plate: String? = null,
-    @ColumnInfo(defaultValue = "''") val departureTime: String = ""
+    @ColumnInfo(defaultValue = "''") val departureTime: String = "",
+    /**
+     * Where the student actually wants to go, found with the destination search.
+     * [destination] holds its name. [destinationId] stays the scheduled ride's own destination,
+     * so seat counts and schedule checks are unchanged. Null for bookings made before version 5.
+     */
+    val dropoffLatitude: Double? = null,
+    val dropoffLongitude: Double? = null
 )
 
 /** Remembers which version of the JSON seed files is loaded, so edits are picked up. */
@@ -119,7 +126,9 @@ data class MyBookingItem(
     val plate: String?,
     val demoStage: Int,
     val demoStartedAt: Long?,
-    val scheduleUnavailable: Boolean = false
+    val scheduleUnavailable: Boolean = false,
+    val dropoffLatitude: Double? = null,
+    val dropoffLongitude: Double? = null
 )
 
 // Result of trying to book

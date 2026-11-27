@@ -26,6 +26,12 @@ fun Context.departureText(
     today: LocalDate = ScheduleTime.today()
 ): String = getString(R.string.departure_day_time, dayText(serviceDate, today), departureTime)
 
+/** "18:00–18:30", or "00:30–01:00 (next day)" for the windows after midnight. */
+fun Context.slotLabel(slot: Int): String {
+    val range = com.campuslift.app.data.ServiceShift.range(slot)
+    return if (com.campuslift.app.data.ServiceShift.start(slot).hour < 2) getString(R.string.next_day_slot, range) else range
+}
+
 /** The word shown for a booking's state. */
 fun Context.stateText(state: RideState): String = getString(when (state) {
     RideState.ACTIVE -> R.string.state_confirmed

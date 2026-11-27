@@ -1,0 +1,13 @@
+# Copy this file to local.properties (same folder) and fill in your own values.
+# local.properties is git-ignored, so your keys never reach GitHub. Never put keys in this example file.
+
+# Android Studio writes this line for you. Example (note the escaped backslashes):
+# sdk.dir=C\:\\Users\\YOU\\AppData\\Local\\Android\\Sdk
+
+# Required for live driving routes. Free key: https://openrouteservice.org/dev/#/signup
+ORS_API_KEY=
+
+# Optional. Leave empty to use OpenFreeMap (OpenStreetMap tiles, no key needed).
+# With a key, debug builds use MapTiler's OpenStreetMap-based "streets-v4" style instead.
+# Free key: https://cloud.maptiler.com/account/keys/ (restrict it to User-Agent: CampusLift-Android)
+MAPTILER_API_KEY=
