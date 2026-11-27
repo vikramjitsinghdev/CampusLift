@@ -1,66 +1,283 @@
-# Campus Lift - CS2063 Android prototype
+<h1 align="center">🚐 CampusLift</h1>
 
-Campus Lift is a native Kotlin/XML app for planning a UNB SafeRide trip. Choose a pickup, destination and date, find available departures, book a seat and view your ride history. Your Ride includes student and driver check-in for a one-phone demo. Open this repository root in Android Studio. There is one Android app module (`com.campuslift.app`).
+<p align="center">
+  <b>A safer, simpler way to book a SafeRide around UNB Fredericton.</b><br>
+  Native Android prototype for <b>CS 2063 (Mobile Development), University of New Brunswick</b>
+</p>
 
-## Build and run
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-26-blue">
+  <img alt="Room" src="https://img.shields.io/badge/database-Room%20v5-orange">
+  <img alt="Maps" src="https://img.shields.io/badge/maps-MapLibre%20%2B%20OpenStreetMap-2E7D32">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-29%20unit%20%7C%2027%20emulator-success">
+</p>
 
-1. Install Android SDK Platform 35 and use a complete JDK 17 or 21 (one that includes `jlink`).
-2. Let Android Studio write `sdk.dir` into `local.properties`.
-3. Copy the key lines from `local.properties.example` into `local.properties`. Add `ORS_API_KEY=your_key` to get live routes. `MAPTILER_API_KEY` is optional: without it the map uses OpenFreeMap, which needs no key. Rebuild after any change.
-4. Run on API 26+.
+---
 
-```powershell
-.\gradlew.bat assembleDebug
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat connectedDebugAndroidTest   # needs a running emulator or device
+## 📖 Contents
+
+- [About](#-about)
+- [Screenshots](#-screenshots)
+- [Features](#-features)
+- [How a ride works](#-how-a-ride-works)
+- [Tech stack](#-tech-stack)
+- [Getting started](#-getting-started)
+- [API keys and security](#-api-keys-and-security)
+- [Demo walkthrough](#-demo-walkthrough)
+- [Project structure](#-project-structure)
+- [Architecture and data](#-architecture-and-data)
+- [Locations and schedule](#-locations-and-schedule)
+- [Testing](#-testing)
+- [Troubleshooting](#-troubleshooting)
+- [Changes from the proposal](#-changes-from-the-proposal)
+- [Limitations and roadmap](#-limitations-and-roadmap)
+- [Credits](#-credits)
+
+---
+
+## 🎯 About
+
+UNB's SafeRide service gets students home safely at night, but booking it today depends on phone calls and guesswork. **CampusLift** is a student-side Android app that lets a student:
+
+1. pick where to be picked up (from a list, from a map, or the pickup nearest to them),
+2. search for **any** destination in Fredericton,
+3. choose a date and a half-hour departure window,
+4. see the available rides with driver, vehicle, seats and route, and
+5. confirm, get reminders, walk to the pickup with live GPS, and check in with the driver using QR codes.
+
+It is a **prototype**. Rides, drivers and vehicles are demo data stored on the phone, and there is one demo student (no accounts). Maps, routes, place search and the student's location are real.
+
+---
+
+## 📸 Screenshots
+
+| Home | Destination search | Available times |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" width="230" alt="Home screen"> | <img src="docs/screenshots/destination-search.png" width="230" alt="Destination search suggestions"> | <img src="docs/screenshots/available-times.png" width="230" alt="Available times with ride info and route map"> |
+| **Your Ride** | **Track me to pickup** | **Safety & Help** |
+| <img src="docs/screenshots/your-ride.png" width="230" alt="Ride confirmed screen"> | <img src="docs/screenshots/track-me-to-pickup.png" width="230" alt="Live walking route to the pickup"> | <img src="docs/screenshots/safety-help.png" width="230" alt="Safety tips and demo emergency buttons"> |
+
+<sub>Screenshots taken on the API 37 Android emulator, November 2026.</sub>
+
+---
+
+## ✨ Features
+
+### 🗓️ Plan your ride
+- **Pickup** dropdown with three campus pickups: SUB, J. Currie Center and College Hill Road.
+- **Choose pickup on map:** an interactive map with tappable pickup pins. Your own position appears as a green dot, with each pin's distance from you.
+- **Nearest pickup to me:** finds your location once, selects the closest pickup, and shows the distance and walking time.
+- **Destination search bar:** type any place in Fredericton, such as a restaurant, a library or an address. Campus places are suggested first, then live results from OpenRouteService's Pelias autocomplete (within 15 km of UNB).
+- **Date picker** (today up to 30 days ahead) and **departure windows** in 30-minute slots. Full or past windows are greyed out as *Unavailable*.
+
+### 🚗 Available times (`PlanRideActivity`)
+- A separate screen, so Home never has to scroll down to show results.
+- Selectable ride cards with departure time, driver, vehicle and seats left. The selected card is outlined in red.
+- **Ride info** card: driver, vehicle, licence plate, seats, distance and estimated driving time.
+- A fully **interactive route map** (drag, pinch-zoom, double-tap) from the pickup to the searched destination.
+- **Confirm ride** books the seat and opens *Your Ride*.
+
+### ✅ Your Ride (`RideDetailsActivity`)
+- *Ride confirmed* with date, time, driver, vehicle, plate, phone and status.
+- Progress line: **Booked → Checked in → In progress → Completed**.
+- Route map to the exact drop-off you searched.
+- **Ride reminders:** notifications 30 and 10 minutes before departure, plus *Send a test reminder* for demos.
+- **Track me to pickup:** live position, distance, walking time and a dashed green walking route. Within 60 m of the pickup it shows *"You're at …"* and sends a pickup alert.
+- **QR check-in demo:** the student and the driver scan each other's codes, all on one phone. A simulated ride follows.
+- **Cancel ride.**
+
+### 📋 My Rides (`MyRidesActivity`)
+- Full booking history in three tabs: **Active**, **Completed** and **Cancelled**. Nothing is ever deleted.
+- Tap any ride to reopen *Your Ride*.
+
+### 🛟 Safety & Help (`SafetyActivity`)
+- Clear safety tips: wait in a well-lit spot, match the driver and plate before getting in, use the QR check-in, tell a friend.
+- **Call 911** and **Text 911** buttons. ⚠️ They are **for show only**: they have no click handlers and never dial or text anyone. A UI test makes sure of that.
+
+---
+
+## 🔄 How a ride works
+
+```mermaid
+flowchart LR
+    A[Home<br/>pickup, destination,<br/>date, time] -->|Plan my ride| B[Available times<br/>ride cards, info, map]
+    B -->|Confirm ride| C[Your Ride<br/>reminders, tracking,<br/>QR check-in]
+    C -->|QR scans| D[Ride in progress]
+    D -->|End demo ride| E[Completed]
+    C -->|Cancel ride| F[Cancelled]
+    A -->|My Rides| G[History tabs]
+    A -->|Safety & Help| H[Tips + demo 911 buttons]
 ```
 
-Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
+---
 
-**API key safety.** `local.properties` is listed in `.gitignore` and is not tracked, so keys are never committed. `local.properties.example` is the committed template and must stay empty. Each teammate adds their own keys. Keys are compiled into debug builds only: release builds have an empty ORS key and use OpenFreeMap. A debug APK built with keys still contains them, so do not share that APK publicly. Restrict a MapTiler key to the User-Agent `CampusLift-Android`, which the app sends with every map request.
+## 🧰 Tech stack
 
-**Maps.** The maps use MapLibre Native (`org.maplibre.gl:android-sdk` 11.13.5) with OpenStreetMap vector tiles, through `ui/CampusMap.kt`. They support drag, pinch-zoom and double-tap. Pickup pins on **Choose pickup on map** can be tapped. MapLibre 12+ needs Kotlin 2.2, so upgrade Kotlin, KSP and Room before moving to a newer MapLibre version.
+| Area | What we use |
+| --- | --- |
+| Language and UI | Kotlin 2.0.21, XML layouts, Material Components 1.12 |
+| Build | Android Gradle Plugin 8.7.3, KSP, Java 17. `minSdk 26`, `targetSdk 34`, `compileSdk 35` |
+| Architecture | Activities + `ViewModel` + `StateFlow`, `RecyclerView` with DiffUtil |
+| Local database | Room 2.6.1 (version 5, schemas exported to `app/schemas/`), seeded from JSON with Gson |
+| Maps | MapLibre Native 11.13.5 with OpenStreetMap vector tiles (OpenFreeMap; MapTiler optional) |
+| Routing and search | OpenRouteService on `api.heigit.org`: driving and walking directions, Pelias autocomplete |
+| Networking | OkHttp 4.12 |
+| Background work | WorkManager 2.9.1 for ride reminders |
+| Location | Platform `LocationManager` through `LocationManagerCompat` (no Google Play services needed) |
+| QR codes | ZXing Android Embedded 4.3.0 |
+| Testing | JUnit 4, AndroidX Test, Room testing |
 
-## Screens
+---
 
-| Screen | File | What it does |
-| --- | --- | --- |
-| Home | `MainActivity` | **Plan your schedule**: pickup dropdown, **Choose pickup on map**, **Nearest pickup to me**, destination **search bar** (any place in Fredericton), date, departure window, **Plan my ride**. Below the card: **My Rides** and **Safety & Help** |
-| Available times | `PlanRideActivity` | Opens from **Plan my ride**. Departures in the chosen window (tap one to select it), **Ride info**, an interactive route map, and **Confirm ride** |
-| Safety & Help | `SafetyActivity` | Safety instructions plus **Call 911** and **Text 911** buttons. The buttons are for show only: they have no click handlers and never dial or text |
-| Your Ride | `RideDetailsActivity` | Opens right after booking. Status, date and time, driver, vehicle, route map, ride reminders, **Track me to pickup**, **Cancel Ride** |
-| My Rides | `MyRidesActivity` | Whole booking history in three tabs: **Active**, **Completed**, **Cancelled**. Tap a ride to open Your Ride |
+## 🚀 Getting started
 
-## Demo
+### Requirements
+- **Android Studio** (recent stable) with **SDK Platform 35** installed.
+- A complete **JDK 17 or 21** that includes `jlink`. Android Studio's bundled JDK works.
+- An emulator or phone running **Android 8.0 (API 26)** or newer.
+- *(Optional, but needed for live routes and place search)* a free **OpenRouteService** API key.
 
-1. Choose **Student Union Building (SUB)**, then type a destination such as `Tim Hortons` and pick a suggestion.
-2. Tap **Date** to select the day the shift starts. The shift runs from 15:00 to 02:00 the next morning in Halifax time.
-3. Choose a half-hour **Departure window** and tap **Plan my ride**. Unavailable windows are greyed out.
-4. **Available times** lists the departures in that window. Select one to see its driver, vehicle, seats and route, then tap **Confirm ride** to open **Your Ride**.
-5. Tap **My Rides** to see it under Active. Cancel it from Your Ride and it moves to Cancelled. A ride moves to Completed 30 minutes after its departure.
+### Setup
 
-To demo boarding on one phone, open an active booking and tap **Student: Show QR**. Take a screenshot, close the dialog, then tap **Driver: Scan student QR** and choose that screenshot with **Choose QR image**. Repeat with **Driver: Show QR** and **Student: Scan driver QR**. Both scan actions also offer a camera for a code displayed externally. After the second scan, simulated tracking runs for 30 seconds. Tap **End demo ride** when it arrives to move the booking to Completed. These demo codes expire in two minutes and the app does not authenticate either role.
+1. **Clone** the repository and open its root folder in Android Studio:
+   ```powershell
+   git clone https://github.com/vikramjitsinghdev/CampusLift.git
+   ```
+2. Let Android Studio sync. It writes `sdk.dir` into `local.properties` for you.
+3. **Add your keys.** Copy the key lines from `local.properties.example` into `local.properties` and fill them in:
+   ```properties
+   ORS_API_KEY=your_openrouteservice_key
+   MAPTILER_API_KEY=            # optional, leave empty to use OpenFreeMap
+   ```
+4. **Rebuild** (*Build → Rebuild Project*) after adding or changing a key.
+5. **Run** the `app` configuration on an emulator or phone.
 
-With an ORS key and network the route is drawn on an interactive MapLibre map of OpenStreetMap, with distance and driving time. Without them the app shows the supplied route screenshot for the trip. Booking never depends on routing.
+### Command line
 
-## Reminders and location
+```powershell
+.\gradlew.bat assembleDebug               # build the debug APK
+.\gradlew.bat testDebugUnitTest           # JVM unit tests
+.\gradlew.bat connectedDebugAndroidTest   # emulator/device tests (needs a running emulator)
+.\gradlew.bat lintDebug                   # Android lint
+```
 
-- **Ride reminders** (`notify/`). Every active booking gets notifications 30 and 10 minutes before departure. They are WorkManager jobs, so they still arrive if the app is closed or the phone restarts. Cancelling a ride, or a ride starting or completing, cancels them, and tapping one opens Your Ride. On Your Ride, **Turn on reminders** asks for notification permission (Android 13+). Once that's allowed, **Send a test reminder** sends a real reminder in about 5 seconds, so it can be demoed without waiting.
-- **Student location** (`location/`). Uses the phone's own GPS and network location, so it needs no Google Play services. Permission is asked only when the student taps a location button.
-  - **Nearest pickup to me** (Home) finds your position once, selects the closest pickup, and shows the distance and walking time.
-  - **Choose pickup on map** shows your position as a green dot and each pin's distance from you.
-  - **Track me to pickup** (Your Ride) shows your live position, distance and walking time, plus a dashed green walking route from OpenRouteService (`foot-walking`). Within 60 m of the pickup it shows "You're at …" and sends a **pickup alert** notification (the location-based alert). Updates run only while tracking is on and the screen is visible; they stop by themselves otherwise.
-- **Emulator testing:** set a position with `adb emu geo fix -66.6460 45.9480`, which is about 470 m from the SUB, then move toward `-66.64150 45.94522` (the SUB) to trigger the pickup alert.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Destination search
+### Getting the keys
+- **OpenRouteService** (required for live routes, walking routes and destination search): sign up at <https://openrouteservice.org/dev/#/signup>, then copy the key from the dashboard.
+- **MapTiler** (optional, for a different map style): <https://cloud.maptiler.com/account/keys/>. Restrict the key to the User-Agent `CampusLift-Android`.
 
-- Typing two or more letters shows matching campus places first, then results from OpenRouteService's Pelias **autocomplete** (`routing/PlaceSearch.kt`). Results are limited to 15 km around UNB Fredericton, and the search runs 350 ms after the student stops typing.
-- Any departure from the chosen pickup can take the student to a searched place. The booking keeps the ride's own scheduled destination for seat and duplicate rules, and stores the searched drop-off separately (name, latitude, longitude). Your Ride routes to that drop-off.
-- Without an ORS key or network, only the campus places are suggested.
+---
 
-## Locations and schedule
+## 🔐 API keys and security
 
-| ID | Location | Role | Latitude | Longitude | Source (OpenStreetMap) |
+- `local.properties` is in `.gitignore`, so **keys are never committed**. Each teammate uses their own.
+- `local.properties.example` is the committed template and **must stay empty**.
+- Keys are compiled into **debug builds only**. Release builds have an empty ORS key and fall back to OpenFreeMap and the route screenshots.
+- A debug APK built with your key still *contains* it, so **don't share that APK publicly**.
+- The app sends the User-Agent `CampusLift-Android` with every map request, so a MapTiler key can be locked to it.
+- When zipping the source for submission, **leave out `local.properties`**.
+
+---
+
+## 🎬 Demo walkthrough
+
+### Book a ride
+1. On **Home**, choose **Student Union Building (SUB)** as the pickup, or tap **Nearest pickup to me**.
+2. In **Destination**, type `Tim Hortons` and choose *Tim Hortons, Fredericton, NB, Canada*.
+3. Tap **Date** to pick the day the shift starts. The shift runs **15:00 to 02:00** the next morning, Halifax time.
+4. Choose a **Departure window**, for example *18:00–18:30*, and tap **Plan my ride**.
+5. On **Available times**, select a ride, check the ride info and route, then tap **Confirm ride**.
+6. **Your Ride** opens with *Ride confirmed*. Tap **My Rides** on Home to see it under *Active*.
+7. Cancel it from Your Ride and it moves to *Cancelled*. Otherwise a ride moves to *Completed* 30 minutes after departure.
+
+### Reminders
+On Your Ride, tap **Turn on reminders** and allow notifications (Android 13+). Then tap **Send a test reminder**: a real notification arrives in about 5 seconds, and tapping it reopens Your Ride.
+
+### Live location
+Tap **Track me to pickup** and allow location *while using the app*. On an emulator you can fake a position:
+```powershell
+adb emu geo fix -66.6460 45.9480     # about 470 m from the SUB
+adb emu geo fix -66.64150 45.94522   # at the SUB, which triggers the pickup alert
+```
+
+### QR check-in on one phone
+1. Open an active booking and tap **Student: Show QR**, take a screenshot, and close the dialog.
+2. Tap **Driver: Scan student QR**, then **Choose QR image**, and pick that screenshot.
+3. Repeat with **Driver: Show QR** and **Student: Scan driver QR**.
+4. A simulated 30-second ride runs. Tap **End demo ride** to complete it.
+
+Demo codes expire after two minutes. Both scan buttons can also use the camera for a code shown on another screen.
+
+---
+
+## 🗂️ Project structure
+
+```text
+app/src/main/
+├── assets/                  # Seed data: locations.json, drivers.json, rides.json
+├── java/com/campuslift/app/
+│   ├── MainActivity.kt          # Home: plan your schedule, destination search
+│   ├── PlanRideActivity.kt      # Available times: ride cards, info, map, confirm
+│   ├── RideDetailsActivity.kt   # Your Ride: status, route, reminders, tracking, QR demo
+│   ├── MyRidesActivity.kt       # History tabs: Active / Completed / Cancelled
+│   ├── SafetyActivity.kt        # Safety tips + show-only 911 buttons
+│   ├── data/                    # Room: entities, DAO, database + migrations, JSON seeder, schedule time
+│   ├── location/                # StudentLocation (GPS), GeoMath (distance, nearest pickup)
+│   ├── notify/                  # Ride reminders (WorkManager), timing, notification worker
+│   ├── routing/                 # OpenRouteService directions, PlaceSearch (Pelias), route models
+│   └── ui/                      # MainViewModel, CampusMap (MapLibre), adapters, text helpers
+└── res/                     # Layouts, strings, colors, route screenshots (offline fallback)
+app/schemas/                 # Exported Room schemas (one JSON per DB version)
+app/src/test/                # JVM unit tests
+app/src/androidTest/         # Emulator tests (database, migrations, view model, full UI flows)
+docs/screenshots/            # Images used in this README
+```
+
+---
+
+## 🏗️ Architecture and data
+
+```text
+assets/*.json ──► JsonSeeder (validate + hash) ──► Room database (v5)
+Room RideDao ──► rides from a pickup for a date, book, cancel, history
+MainViewModel ──► screen state (survives rotation) ──► XML views + RecyclerView
+PlaceSearch (Pelias) ──► destination suggestions
+OpenRouteService ──► CampusMap / MapLibre (or a route screenshot when offline)
+```
+
+**Daily schedule, dated bookings.** Each ride repeats every day at its time in campus time (`America/Halifax`). A booking is for one date (`serviceDate`), so seats are counted per day. See `data/ScheduleTime.kt`.
+
+**Booking rules** all run in a single Room transaction:
+- the ride exists and is active,
+- that departure hasn't left yet,
+- the student hasn't already booked it,
+- there are seats left, and there are at most four passengers per driver per departure.
+
+Cancelling is also a transaction, allowed until 30 minutes after departure.
+
+**Searched destinations.** Any departure from the chosen pickup can take the student to a searched place. The booking keeps the ride's own scheduled destination for the seat and duplicate rules, and stores the searched drop-off separately (name, latitude, longitude). *Your Ride* routes to that drop-off.
+
+**Ride states.** Cancelled bookings are kept. A booking becomes *Completed* about 30 minutes after departure. A ride with a started QR demo stays *Active* until **End demo ride** is tapped.
+
+**Seed updates keep history.** The app stores a hash of the three JSON files. When they change, the schedule updates on the next launch without deleting any bookings:
+- bookings keep a snapshot of their trip details,
+- removed rides that have bookings are retired from new searches,
+- lowering a ride's seats below its bookings stops new sales but keeps the existing passengers.
+
+**Database version 5** adds the searched drop-off (`dropoffLatitude`, `dropoffLongitude`) on top of the trip snapshots, ride retirement, vehicle plates and demo progress. Migrations `1→2→3→4→5` keep existing bookings.
+
+**One demo student.** There are no accounts: every booking belongs to `DemoStudent.ID` in `data/Entities.kt`.
+
+**Offline behaviour.** Without a key or network, booking still works. Maps fall back to the bundled route screenshots, and destination search suggests campus places only.
+
+---
+
+## 📍 Locations and schedule
+
+| ID | Location | Role | Latitude | Longitude | OpenStreetMap source |
 | --- | --- | --- | --- | --- | --- |
 | 4 | Student Union Building (SUB) | Pickup | 45.94521 | -66.64149 | way 35143149 |
 | 3 | J. Currie Center | Pickup | 45.94645 | -66.63803 | node 12716943425 |
@@ -69,45 +286,78 @@ With an ORS key and network the route is drawn on an interactive MapLibre map of
 | 6 | Regent Mall | Destination | 45.93531 | -66.66455 | way 35061852 |
 | 5 | Downtown (Kings Place) | Destination | 45.96138 | -66.64326 | way 34964188 |
 
-The main building of each place is the accepted pickup or drop-off spot for this prototype (team decision, 2026-11-16).
+- The main building of each place is the accepted pickup or drop-off spot (team decision, 2026-11-16).
+- `rides.json` has **32 departures** across all nine pickup/destination pairs, including two after midnight.
+- `drivers.json` has **10 demo drivers**, each with a vehicle colour and model, a demo plate and a phone number.
+- The six scheduled places are still offered as campus suggestions in the search bar.
 
-`rides.json` has 32 departures covering all nine pickup/destination pairs, including two after midnight. `drivers.json` has 10 demo drivers with a vehicle color and model, demo plate, and phone number. Your Ride displays these details so students can identify the vehicle. The app loads its seed from `app/src/main/assets/`.
+---
 
-## How the data works
+## 🧪 Testing
 
-```text
-assets/*.json -> JsonSeeder (validate + hash) -> Room
-Room RideDao  -> dropdowns, available times for a date, book, cancel, booking history
-MainViewModel -> Home state (survives rotation) -> XML + RecyclerView
-Room coordinates -> OpenRouteService client (api.heigit.org) -> CampusMap / MapLibre (or screenshot fallback)
-```
+| Suite | Count | What it covers |
+| --- | :---: | --- |
+| **JVM unit tests** (`testDebugUnitTest`) | 29 | `ScheduleTimeTest`, `ServiceShiftTest`, `RouteModelsTest`, `RoutePreviewsTest`, `DemoRideTest`, `ReminderTimingTest` (reminder times, overnight rides, phone timezone), `GeoMathTest` (distances, nearest pickup, walking minutes), `PlaceSearchTest` (Pelias results, bad entries, duplicates) |
+| **Emulator tests** (`connectedDebugAndroidTest`) | 27 | `DatabaseTest` (seed, times per date, booking rules, searched drop-off, cancellation cutoff, history, concurrency, seed refresh), `MigrationTest` (v1→v5, v3 + seed sync, v4→v5), `MainViewModelTest` (date races, error messages), `RideDetailsRouteTest` (route retry, missing-key fallback), `RideFlowTest` (full flows below) |
+| **Lint** (`lintDebug`) | — | 0 errors |
 
-- **Daily schedule, dated bookings.** A ride repeats every day at its time in campus time (`America/Halifax`). A booking is for one date (`serviceDate`), so seats are counted per day. See `data/ScheduleTime.kt`.
-- **Booking rules** run in one Room transaction: ride exists and is active, that departure has not left, no duplicate booking, seats left, and at most four passengers per driver per departure. Cancellation is also enforced inside a Room transaction within the 30-minute post-departure active window.
-- **Ride states.** Cancelled bookings are kept. For a booking without a started demo, history classifies it as Completed about 30 minutes after departure. An in-progress demo stays Active until **End demo ride**.
-- **Seed changes preserve history.** The app stores a hash of the three JSON files. When they change, the schedule tables update on the next start without deleting bookings: bookings store a snapshot of their trip details, removed rides with bookings are retired from new searches, and seat reductions below existing bookings stop new sales without touching existing passengers.
-- **Database version 5** stores booking trip snapshots, ride retirement, vehicle plates, demo ride progress, and the searched drop-off coordinates (`dropoffLatitude`, `dropoffLongitude`). Room migrations (`1→2→3→4→5`) preserve existing bookings. Schemas are exported to `app/schemas/`.
-- **One demo student.** There are no accounts. Every booking belongs to `DemoStudent.ID`, defined once in `data/Entities.kt`.
+`RideFlowTest` drives the real UI:
+- Plan my ride → Available times → Confirm → Your Ride → cancel → found in My Rides,
+- the Home and Available times screens in landscape,
+- the My Rides and Safety & Help buttons, and that the 911 buttons start nothing,
+- the full QR check-in demo.
 
-## Differences from the proposal and Status Update 1
+See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which device, and what is not verified yet.
+
+---
+
+## 🛠️ Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| The map shows a screenshot instead of a live route | Add `ORS_API_KEY` to `local.properties`, rebuild, and check the device has internet. |
+| The destination search only shows campus places | Same as above: place search needs the ORS key and network. |
+| Build error about Kotlin metadata after upgrading MapLibre | MapLibre 12+ needs Kotlin 2.2. Stay on 11.13.5, or upgrade Kotlin, KSP and Room together. |
+| `jlink` errors during the build | Use a full JDK 17/21, such as Android Studio's bundled JDK, not a JRE. |
+| No reminder notification | Tap **Turn on reminders** and allow notifications (Android 13+). |
+| *Nearest pickup* does nothing on the emulator | Set a location with `adb emu geo fix <lon> <lat>` first. |
+
+---
+
+## 🔁 Changes from the proposal
 
 | Planned | Built | Why |
 | --- | --- | --- |
 | Firebase | Room (local database) | Course local-storage requirement |
-| Google Maps | MapLibre + OpenStreetMap (OpenFreeMap tiles, optional MapTiler) | No Google key or billing needed. Replaced osmdroid (archived upstream) on 2026-11-24 |
-| Pickups: SUB, Sir James Dunn Hall, Head Hall/IUC | Pickups: SUB, J. Currie Center, College Hill Road | Matches the team's nine route screenshots |
-| Typed destination | Destination search bar (Pelias autocomplete) | Added 2026-11-27; replaced the fixed destination dropdown |
+| Google Maps | MapLibre + OpenStreetMap | No Google key or billing. Replaced osmdroid (archived upstream) on 2026-11-24 |
+| Pickups: SUB, Sir James Dunn Hall, Head Hall/IUC | SUB, J. Currie Center, College Hill Road | Matches the team's nine route screenshots |
+| Typed destination | Destination search bar (Pelias autocomplete) | Added 2026-11-27, replacing a fixed dropdown |
+| Geofencing | Foreground tracking + in-app pickup alert | Background location needs extra permissions and a foreground service |
 
-## Next prototype
+---
 
-- UI/UX design pass (app icon, layout polish).
-- Background geofencing (alerts while the app is closed). It would need background-location permission and a foreground service, so it is left out of this prototype. The pickup alert works while Your Ride is open.
+## 🧭 Limitations and roadmap
 
-There is no authentication, payment or dispatch. Vehicle tracking in the QR demo is simulated; student location is real.
+**Current limitations**
+- No accounts, payment or real dispatch: one demo student, demo drivers and schedule.
+- Vehicle movement in the QR demo is simulated. The student's own location is real.
+- The pickup alert only works while *Your Ride* is open (no background geofencing).
+- Only tested on the API 37 emulator so far.
 
-## Tests
+**Next up**
+- [ ] UI/UX design pass (layout polish, consistent styling)
+- [ ] App icon
+- [ ] Test on a physical phone and on Android 8 (API 26)
+- [ ] Background geofencing (would need background-location permission and a foreground service)
+- [ ] Final submission package: APK, source ZIP without `local.properties`, report PDF
 
-- JVM: `RouteModelsTest`, `RoutePreviewsTest`, `ScheduleTimeTest`, `ReminderTimingTest` (reminder times, overnight rides, phone timezone), `GeoMathTest` (distances, nearest pickup, walking minutes), `PlaceSearchTest` (Pelias results, bad features, duplicates).
-- Emulator: `DatabaseTest` (seed, available times per date, booking rules, searched drop-off, cancellation cutoff, history states, concurrency, seed refresh preserving history, persistence), `MigrationTest` (version 1 to 5, version 3 + `syncSeed`, version 4 to 5), `MainViewModelTest` (stale date race, wrong-date rejection, booking/refresh isolation, error messages), `RideDetailsRouteTest` (route retry and missing-key fallback), `RideFlowTest` (Plan my ride → Available times → Confirm → Your Ride, cancel, My Rides tabs, landscape, My Rides and Safety & Help buttons, 911 buttons start nothing, QR demo).
+---
 
-See `VERIFICATION.md` for what was actually run and what was not.
+## 🙏 Credits
+
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- Map tiles by [OpenFreeMap](https://openfreemap.org/) (optionally [MapTiler](https://www.maptiler.com/)), rendered with [MapLibre](https://maplibre.org/).
+- Routing and place search by [OpenRouteService](https://openrouteservice.org/) (HeiGIT).
+- QR scanning by [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded).
+
+<p align="center"><sub>Built for CS 2063 at the University of New Brunswick, Fredericton. Prototype only: not an official UNB or SafeRide app.</sub></p>
