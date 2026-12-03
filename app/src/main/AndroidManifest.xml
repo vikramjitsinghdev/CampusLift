@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
-    <application android:allowBackup="false" android:label="@string/app_name"
+    <application android:name=".CampusLiftApp" android:allowBackup="false" android:label="@string/app_name"
         android:supportsRtl="true" android:theme="@style/Theme.CampusLift"
         android:usesCleartextTraffic="false">
         <activity android:name=".RideDetailsActivity" android:exported="false" />

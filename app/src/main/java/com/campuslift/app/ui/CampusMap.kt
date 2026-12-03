@@ -176,7 +176,7 @@ class CampusMap(
     private fun addLayers(s: Style) {
         val context = view.context
         val red = context.getColor(R.color.campus_red)
-        val ink = context.getColor(R.color.ink)
+        val ink = context.getColor(R.color.map_ink)   // the map stays light, so its labels stay dark
         s.addSource(GeoJsonSource(ROUTE_SOURCE))
         s.addSource(GeoJsonSource(STOP_SOURCE))
         s.addSource(GeoJsonSource(VEHICLE_SOURCE))

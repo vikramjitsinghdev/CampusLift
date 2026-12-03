@@ -1,7 +1,6 @@
 package com.campuslift.app
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -39,6 +38,7 @@ import com.campuslift.app.ui.HomeState
 import com.campuslift.app.ui.MainViewModel
 import com.campuslift.app.ui.MapStop
 import com.campuslift.app.ui.PlaceAdapter
+import com.campuslift.app.ui.ThemeMode
 import com.campuslift.app.ui.applySystemBars
 import com.campuslift.app.ui.dayText
 import com.campuslift.app.ui.slotLabel
@@ -112,6 +112,11 @@ class MainActivity : AppCompatActivity() {
         binding.myRides.setOnClickListener { startActivity(Intent(this, MyRidesActivity::class.java)) }
         binding.safetyHelp.setOnClickListener { startActivity(Intent(this, SafetyActivity::class.java)) }
         binding.retry.setOnClickListener { model.load() }
+        // Shows the theme it switches to: "Dark mode" (moon) on the light theme, "Light mode" (sun) on the dark one.
+        val dark = ThemeMode.isDark(this)
+        binding.themeToggle.setText(if (dark) R.string.theme_light else R.string.theme_dark)
+        binding.themeToggle.setIconResource(if (dark) R.drawable.ic_light_mode else R.drawable.ic_dark_mode)
+        binding.themeToggle.setOnClickListener { ThemeMode.toggle(this) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { model.state.collect { render(it) } }
         }
@@ -268,7 +273,7 @@ class MainActivity : AppCompatActivity() {
             override fun isEnabled(position: Int) = position in enabled
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 (super.getView(position, convertView, parent) as TextView).apply {
-                    setTextColor(if (position in enabled) Color.BLACK else getColor(android.R.color.darker_gray))
+                    setTextColor(getColor(if (position in enabled) R.color.ink else R.color.muted))
                     isEnabled = position in enabled
                 }
         }

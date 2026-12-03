@@ -35,10 +35,15 @@ import java.util.concurrent.TimeUnit
 object RideReminders {
     const val CHANNEL_REMINDERS = "ride_reminders"
     const val CHANNEL_PICKUP = "pickup_alerts"
+    const val CHANNEL_UPDATES = "ride_updates"
+    /** Shared preferences: remembers that the notification permission was already asked for once. */
+    const val PREFS = "campuslift"
+    const val KEY_ASKED_NOTIFICATIONS = "askedNotifications"
     internal const val KEY_BOOKING = "bookingId"
     internal const val KEY_TEST = "test"
     private const val TEST_DELAY_SECONDS = 5L
     private const val ARRIVAL_ID_OFFSET = 100_000
+    private const val UPDATE_ID_OFFSET = 200_000
 
     fun createChannels(context: Context) {
         NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(
@@ -50,6 +55,10 @@ object RideReminders {
                 .setName(context.getString(R.string.channel_pickup))
                 .setDescription(context.getString(R.string.channel_pickup_description))
                 .build(),
+            NotificationChannelCompat.Builder(CHANNEL_UPDATES, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(context.getString(R.string.channel_updates))
+                .setDescription(context.getString(R.string.channel_updates_description))
+                .build(),
         ))
     }
 
@@ -59,6 +68,56 @@ object RideReminders {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         return permitted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /**
+     * True the first time the app should ask for the notification permission (Android 13+ only),
+     * so booking and cancellation updates can be shown. After one ask, the student decides in settings.
+     */
+    fun shouldAskPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !canNotify(context) &&
+            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ASKED_NOTIFICATIONS, false)
+
+    fun markPermissionAsked(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
+    }
+
+    /** "Ride confirmed" notification, sent right after a booking succeeds. */
+    fun notifyBooked(context: Context, item: MyBookingItem) {
+        val time = context.departureText(item.serviceDate, item.departureTime)
+        val car = item.plate?.let { context.getString(R.string.vehicle_with_plate, item.carModel, it) } ?: item.carModel
+        postUpdate(context, item, context.getString(R.string.confirmed),
+            context.getString(R.string.reminder_text, time, item.pickup, item.destination),
+            context.getString(R.string.booked_details, time, item.pickup, item.destination, item.driverName, car))
+    }
+
+    /** "Ride cancelled" notification. Also clears any reminder or pickup alert still showing for the ride. */
+    fun notifyCancelled(context: Context, item: MyBookingItem) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(item.bookingId)
+        manager.cancel(ARRIVAL_ID_OFFSET + item.bookingId)
+        val text = context.getString(R.string.cancelled_text,
+            context.departureText(item.serviceDate, item.departureTime), item.pickup, item.destination)
+        postUpdate(context, item, context.getString(R.string.cancelled_ride), text, text)
+    }
+
+    /** One id per booking, so "cancelled" replaces "confirmed" instead of stacking. */
+    @SuppressLint("MissingPermission")   // checked by canNotify()
+    private fun postUpdate(context: Context, item: MyBookingItem, title: String, text: String, details: String) {
+        if (!canNotify(context)) return
+        createChannels(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_ride)
+            .setColor(ContextCompat.getColor(context, R.color.campus_red))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openRide(context, item.bookingId))
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(UPDATE_ID_OFFSET + item.bookingId, notification)
     }
 
     /** Schedules (or re-schedules) this booking's reminders. Safe to call repeatedly. */

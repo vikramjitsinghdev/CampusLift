@@ -132,4 +132,4 @@ data class MyBookingItem(
 )
 
 // Result of trying to book
-enum class BookResult { SUCCESS, RIDE_FULL, DRIVER_FULL, ALREADY_BOOKED, DEPARTED, NOT_FOUND }
+enum class BookResult { SUCCESS, RIDE_FULL, DRIVER_FULL, ALREADY_BOOKED, TIME_CONFLICT, DEPARTED, NOT_FOUND }

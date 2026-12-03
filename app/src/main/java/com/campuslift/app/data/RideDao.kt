@@ -181,6 +181,14 @@ abstract class RideDao {
     """)
     abstract suspend fun confirmedBookingId(rideId: Int, studentId: Int, serviceDate: String): Int?
 
+    // How many confirmed bookings the student already has leaving at this date and time (any pickup).
+    @Query("""
+        SELECT COUNT(*) FROM bookings
+        WHERE studentId = :studentId AND serviceDate = :serviceDate
+          AND departureTime = :departureTime AND status = 'confirmed'
+    """)
+    abstract suspend fun studentBookingsAt(studentId: Int, serviceDate: String, departureTime: String): Int
+
     @Insert
     abstract suspend fun insertBooking(booking: Booking)
 
@@ -198,6 +206,8 @@ abstract class RideDao {
         if (ride.retired) return BookResult.NOT_FOUND
         if (time.hasDeparted(serviceDate, ride.departureTime)) return BookResult.DEPARTED
         if (confirmedBookingId(rideId, studentId, serviceDate) != null) return BookResult.ALREADY_BOOKED
+        // One student can't be on two rides that leave at the same time, even from different pickups.
+        if (studentBookingsAt(studentId, serviceDate, ride.departureTime) > 0) return BookResult.TIME_CONFLICT
         if (seatsLeft(rideId, serviceDate) <= 0) return BookResult.RIDE_FULL
         if (driverLoadAt(ride.driverId, ride.departureTime, serviceDate) >= MAX_PASSENGERS_PER_DRIVER) {
             return BookResult.DRIVER_FULL

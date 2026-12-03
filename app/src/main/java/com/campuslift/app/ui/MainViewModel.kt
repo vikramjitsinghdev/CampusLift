@@ -11,6 +11,7 @@ import com.campuslift.app.data.Location
 import com.campuslift.app.data.RideListItem
 import com.campuslift.app.data.ScheduleTime
 import com.campuslift.app.data.ServiceShift
+import com.campuslift.app.notify.RideReminders
 import com.campuslift.app.routing.OpenRouteService
 import com.campuslift.app.routing.RouteError
 import com.campuslift.app.routing.RouteResult
@@ -78,6 +79,10 @@ private class RoomRideGateway(private val application: Application) : RideGatewa
         val bookingId = if (result == BookResult.SUCCESS) {
             dao.confirmedBookingId(rideId, studentId, serviceDate)
         } else null
+        // "Ride confirmed" notification. A notification problem must never undo or hide the booking.
+        bookingId?.let { id ->
+            runCatching { dao.getBooking(id, studentId)?.let { RideReminders.notifyBooked(application, it) } }
+        }
         return result to bookingId
     }
 
@@ -184,6 +189,7 @@ class MainViewModel internal constructor(
                 val message = when (result) {
                     BookResult.SUCCESS -> R.string.book_success
                     BookResult.ALREADY_BOOKED -> R.string.already_booked
+                    BookResult.TIME_CONFLICT -> R.string.time_conflict
                     BookResult.RIDE_FULL -> R.string.ride_full
                     BookResult.DRIVER_FULL -> R.string.driver_full
                     BookResult.DEPARTED -> R.string.ride_departed

@@ -25,6 +25,8 @@ import com.campuslift.app.data.ScheduleTime
 import com.campuslift.app.data.ServiceShift
 import com.campuslift.app.routing.Place
 import com.campuslift.app.ui.MainViewModel
+import com.campuslift.app.ui.departureText
+import com.campuslift.app.ui.slotLabel
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -46,6 +48,13 @@ class RideFlowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val db = AppDatabase.getInstance(context)
+
+    /** Android 13+: allow notifications up front, so Confirm ride doesn't stop at the permission prompt. */
+    @org.junit.Before fun allowNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     @Test fun planMyRideConfirmSeeYourRideCancelAndFindItInHistory() = runBlocking {
         db.syncSeed(context)
@@ -72,7 +81,8 @@ class RideFlowTest {
             }
             instrumentation.runOnMainSync {
                 val info = plan.findViewById<TextView>(R.id.rideInfo).text.toString()
-                assertTrue(info, info.startsWith("Tomorrow 18:"))
+                // Times follow the phone's 12/24-hour setting, so compare with the app's own formatting.
+                assertTrue(info, info.startsWith(context.departureText(tomorrow, "18:00")))
                 assertTrue(info, info.contains("To: Tim Hortons"))
                 // The map shows the pickup and the searched destination.
                 assertEquals(listOf(SUB, "Tim Hortons"), plan.routeMap.stops.map { it.name })
@@ -90,15 +100,25 @@ class RideFlowTest {
             waitUntil("ride details") { details.findViewById<View>(R.id.rideCard).visibility == View.VISIBLE }
             instrumentation.runOnMainSync {
                 assertEquals("Ride confirmed", details.findViewById<TextView>(R.id.status).text.toString())
-                assertTrue(details.findViewById<TextView>(R.id.departure).text.toString().startsWith("Tomorrow 18:"))
+                assertEquals(context.departureText(tomorrow, "18:00"), details.findViewById<TextView>(R.id.departure).text.toString())
                 assertEquals(SUB, details.findViewById<TextView>(R.id.activePickup).text.toString())
                 assertEquals("Tim Hortons", details.findViewById<TextView>(R.id.activeDestination).text.toString())
                 details.findViewById<View>(R.id.cancelRide).performClick()
             }
+            // Cancelling asks first; "Keep ride" leaves the booking alone.
+            tapText(context.getString(R.string.keep_ride))
+            instrumentation.waitForIdleSync()
+            assertEquals(1, db.dao().activeBookings(DemoStudent.ID, ScheduleTime.now()).size)
+            instrumentation.runOnMainSync { details.findViewById<View>(R.id.cancelRide).performClick() }
+            tapText(context.getString(R.string.cancel_confirm_yes))
             waitUntil("cancelled status") {
                 details.findViewById<TextView>(R.id.status).text.toString() == "Ride cancelled" &&
                     details.findViewById<View>(R.id.cancelRide).visibility == View.GONE
             }
+            // Then a popup confirms the cancellation.
+            findText(context.getString(R.string.cancel_done_message,
+                context.departureText(tomorrow, "18:00"), SUB, "Tim Hortons"))
+            tapText(context.getString(android.R.string.ok))
             instrumentation.runOnMainSync { details.finish() }
 
             ActivityScenario.launch(MyRidesActivity::class.java).use { history ->
@@ -206,9 +226,11 @@ class RideFlowTest {
         try {
             ActivityScenario.launch<RideDetailsActivity>(RideDetailsActivity.intent(context, id)).use { details ->
                 await(details) { it.findViewById<View>(R.id.showCode).visibility == View.VISIBLE }
-                for (status in listOf(R.string.demo_passenger_checked, R.string.demo_in_progress)) {
+                // Student step shows the team's QR picture; driver step shows a generated code.
+                for ((status, help) in listOf(R.string.demo_passenger_checked to R.string.demo_student_qr_help,
+                        R.string.demo_in_progress to R.string.demo_qr_help)) {
                     details.onActivity { it.findViewById<View>(R.id.showCode).performClick() }
-                    findText(context.getString(R.string.demo_qr_help))
+                    findText(context.getString(help))
                     instrumentation.waitForIdleSync()
                     val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                     image.outputStream().use { assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -251,11 +273,11 @@ class RideFlowTest {
     private fun chooseTimeAndPlan(home: ActivityScenario<MainActivity>) {
         await(home) { it.findViewById<View>(R.id.timeSlot).isEnabled }
         home.onActivity { it.findViewById<View>(R.id.timeSlot).performClick() }
-        val unavailable = findText("15:00–15:30 · Unavailable")
+        val unavailable = findText(context.getString(R.string.time_slot_unavailable, context.slotLabel(0)))
         assertFalse(unavailable.isEnabled)
         // The 18:00 row is shown and enabled; pick it by position so the test doesn't depend on
         // where the popup is drawn (above or below the button, which changes with the layout).
-        assertTrue(findText("18:00–18:30").isEnabled)
+        assertTrue(findText(context.slotLabel(ServiceShift.slotOf("18:00")!!)).isEnabled)
         home.onActivity { assertTrue(it.timeMenu!!.performItemClick(ServiceShift.slotOf("18:00")!!)) }
         await(home) { it.findViewById<View>(R.id.findRide).isEnabled }
         home.onActivity { it.findViewById<View>(R.id.findRide).performClick() }

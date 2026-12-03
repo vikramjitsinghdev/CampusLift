@@ -165,6 +165,20 @@ class DatabaseTest {
         assertEquals(id, dao.bookingsIn(RideState.COMPLETED, student, afternoon).single().bookingId)
     }
 
+    @Test fun studentCannotBookTwoRidesLeavingAtTheSameTime() = runBlocking {
+        val dao = db.dao()
+        // Ride 13 (SUB) and ride 16 (J. Currie) both leave at 16:30.
+        assertEquals(BookResult.SUCCESS, dao.bookRide(13, student, today, afternoon))
+        assertEquals(BookResult.TIME_CONFLICT, dao.bookRide(16, student, today, afternoon))
+        // Another student, another date or another time is still fine.
+        assertEquals(BookResult.SUCCESS, dao.bookRide(16, 2, today, afternoon))
+        assertEquals(BookResult.SUCCESS, dao.bookRide(16, student, tomorrow, afternoon))
+        assertEquals(BookResult.SUCCESS, dao.bookRide(22, student, today, afternoon))   // 17:15
+        // After cancelling the first ride, the same time can be booked again.
+        dao.cancelBooking(dao.confirmedBookingId(13, student, today)!!, student, afternoon)
+        assertEquals(BookResult.SUCCESS, dao.bookRide(16, student, today, afternoon))
+    }
+
     @Test fun concurrentBookingsCannotOverfill() = runBlocking {
         val results = (1..8).map { s -> async { db.dao().bookRide(2, s, today, afternoon) } }.awaitAll()
         assertEquals(4, results.count { it == BookResult.SUCCESS })

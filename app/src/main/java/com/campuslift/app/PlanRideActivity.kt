@@ -1,10 +1,12 @@
 package com.campuslift.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -16,6 +18,7 @@ import com.campuslift.app.data.RideListItem
 import com.campuslift.app.data.ScheduleTime
 import com.campuslift.app.data.ServiceShift
 import com.campuslift.app.databinding.ActivityPlanRideBinding
+import com.campuslift.app.notify.RideReminders
 import com.campuslift.app.routing.RouteResult
 import com.campuslift.app.ui.CampusMap
 import com.campuslift.app.ui.HomeState
@@ -45,6 +48,7 @@ class PlanRideActivity : AppCompatActivity() {
     private var selectedId: Int? = null
     private var drawnRoute: RouteResult.Success? = null
     private var firstResume = true
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { bookSelected() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +72,14 @@ class PlanRideActivity : AppCompatActivity() {
         routeMap.show(emptyList(), stops())   // pins straight away; the driving route follows
         binding.rides.layoutManager = LinearLayoutManager(this)
         binding.rides.adapter = rides
-        binding.confirmRide.setOnClickListener { selectedRide(model.state.value)?.let(model::book) }
+        binding.confirmRide.setOnClickListener {
+            // Android 13+: ask once, here, so the "Ride confirmed" notification can be shown.
+            // The booking goes ahead whatever the student answers.
+            if (RideReminders.shouldAskPermission(this)) {
+                RideReminders.markPermissionAsked(this)
+                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else bookSelected()
+        }
         selectedId = savedInstanceState?.getInt(KEY_SELECTED, -1)?.takeIf { it >= 0 }
         if (savedInstanceState == null) {
             model.setDate(date)
@@ -129,6 +140,8 @@ class PlanRideActivity : AppCompatActivity() {
             it.seatsLeft > 0 && ServiceShift.slotOf(it.departureTime) == slot && !now.hasDeparted(it.serviceDate, it.departureTime)
         }
     }
+
+    private fun bookSelected() { selectedRide(model.state.value)?.let(model::book) }
 
     private fun selectedRide(state: HomeState) = results(state).firstOrNull { it.rideId == selectedId }
 

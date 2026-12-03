@@ -12,7 +12,7 @@
                 <TextView android:id="@+id/journey" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="16dp" android:accessibilityLiveRegion="polite" />
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/pickup" android:textColor="@color/campus_red" />
                 <TextView android:id="@+id/activePickup" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="20sp" android:textStyle="bold" android:paddingVertical="12dp" />
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E1E5EA" android:layout_marginVertical="12dp" />
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/card_outline" android:layout_marginVertical="12dp" />
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/destination" android:textColor="@color/campus_red" />
                 <TextView android:id="@+id/activeDestination" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="20sp" android:textStyle="bold" android:paddingVertical="12dp" />
                 <com.google.android.material.button.MaterialButton android:id="@+id/showCode" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:visibility="gone" />

@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Campus Lift</string>
+    <string name="app_name" translatable="false">CampusLift</string>
     <string name="ride_time">Departure window (Halifax time)</string>
     <string name="choose_time_slot">Choose a time ▾</string>
-    <string name="time_slot_dropdown">%1$s ▾</string>
+    <string name="time_slot_dropdown" translatable="false">%1$s ▾</string>
     <string name="next_day_slot">%1$s · Next day</string>
     <string name="time_slot_unavailable">%1$s · Unavailable</string>
     <string name="no_slot_available">No bookable departures for this trip and date.</string>
@@ -14,7 +14,7 @@
     <string name="pickup">Pickup</string>
     <string name="destination">Destination</string>
     <string name="ride_date">Date</string>
-    <string name="date_button">%1$s  ▾</string>
+    <string name="date_button" translatable="false">%1$s  ▾</string>
     <string name="pick_date">Choose your ride date</string>
     <string name="find_ride">Plan my ride</string>
     <string name="my_rides">My Rides</string>
@@ -36,12 +36,17 @@
     <string name="stale_ride_error">The available times updated for your chosen date. Select a ride from the updated list.</string>
     <string name="book_success">Ride booked successfully.</string>
     <string name="already_booked">You already booked this ride.</string>
+    <string name="time_conflict">You already have a ride leaving at this time on this date. Cancel it in My Rides or choose another time.</string>
     <string name="ride_full">Ride is full.</string>
     <string name="driver_full">This SafeRide vehicle already has four passengers at this time.</string>
     <string name="ride_missing">This ride is no longer available.</string>
     <string name="ride_departed">This ride has already left. Choose another time.</string>
     <string name="booking_missing">This booking could not be found.</string>
-    <string name="cancel_success">Ride cancelled.</string>
+    <string name="cancel_confirm_title">Cancel this ride?</string>
+    <string name="cancel_confirm_message">%1$s from %2$s to %3$s.\nYour seat will be given to another student. This can\'t be undone.</string>
+    <string name="keep_ride">Keep ride</string>
+    <string name="cancel_confirm_yes">Yes, cancel ride</string>
+    <string name="cancel_done_message">Your ride from %2$s to %3$s (%1$s) is cancelled and your seat has been released. You can find it under Cancelled in My Rides.</string>
     <string name="cancel_missing">This booking is no longer active.</string>
     <string name="route_loading">Calculating driving route…</string>
     <string name="key_missing">Live driving directions are unavailable in this build.</string>
@@ -76,7 +81,7 @@
     <string name="ride_schedule_unavailable_note">Schedule updated: this departure is no longer offered. Cancel this booking or choose another ride.</string>
     <string name="today">Today</string>
     <string name="tomorrow">Tomorrow</string>
-    <string name="departure_day_time">%1$s %2$s</string>
+    <string name="departure_day_time" translatable="false">%1$s %2$s</string>
     <string name="map_attribution">Map © OpenStreetMap contributors • Route: OpenRouteService</string>
     <string name="route_map">Driving route from selected pickup to destination</string>
     <string name="retry">Retry loading</string>
@@ -99,7 +104,7 @@
     <string name="tab_active">Active</string>
     <string name="tab_completed">Completed</string>
     <string name="tab_cancelled">Cancelled</string>
-    <string name="tab_with_count">%1$s (%2$d)</string>
+    <string name="tab_with_count" translatable="false">%1$s (%2$d)</string>
 
     <!-- Destination search -->
     <string name="destination_hint">Search any place in Fredericton</string>
@@ -108,7 +113,7 @@
     <string name="destination_search_error">Place search isn\'t available right now. Check your connection and try again.</string>
     <string name="destination_same_as_pickup">That\'s your pickup. Search for where you want to go.</string>
     <string name="destination_chosen">Destination: %1$s</string>
-    <string name="campus_place_label">%1$s, UNB Fredericton</string>
+    <string name="campus_place_label" translatable="false">%1$s, UNB Fredericton</string>
 
     <!-- Available times screen -->
     <string name="plan_screen_title">Available times</string>
@@ -129,7 +134,7 @@
     <string name="safety_tip_qr">Scan each other\'s QR codes at pickup, so both you and the driver know it\'s the right ride.</string>
     <string name="safety_tip_share">Tell a friend which ride you booked and when you expect to arrive.</string>
     <string name="safety_tip_emergency">If you feel unsafe or there is an emergency, get to a safe place and contact 911.</string>
-    <string name="safety_tip_bullet">•  %1$s</string>
+    <string name="safety_tip_bullet" translatable="false">•  %1$s</string>
     <string name="emergency_title">Emergency</string>
     <string name="text_911">Text 911</string>
     <string name="call_911">Call 911</string>
@@ -169,12 +174,19 @@
     <string name="location_far">You\'re %1$s from the nearest pickup, so none was selected. Choose a pickup from the list.</string>
     <string name="nearest_pickup_result">Nearest pickup: %1$s · %2$s away · about %3$d min walk</string>
     <string name="pickup_distance">%1$s · %2$s from you</string>
-    <string name="distance_m">%d m</string>
-    <string name="distance_km">%.1f km</string>
+    <string name="distance_m" translatable="false">%d m</string>
+    <string name="distance_km" translatable="false">%.1f km</string>
     <string name="track_me">Track me to pickup</string>
     <string name="stop_tracking">Stop tracking</string>
     <string name="walk_status">You\'re %1$s from %2$s · about %3$d min walk.</string>
     <string name="walk_status_far">You\'re %1$s from %2$s, too far for a walking route.</string>
     <string name="arrived_status">You\'re at %1$s. Wait here for your ride.</string>
     <string name="tracking_note">Your location stays on this phone and is only used while this screen is open.</string>
+    <string name="theme_dark">Dark mode</string>
+    <string name="theme_light">Light mode</string>
+    <string name="demo_student_qr_help">The driver scans this code. On one phone: take a screenshot, then use Choose QR image under Driver: Scan student QR.</string>
+    <string name="channel_updates">Ride updates</string>
+    <string name="channel_updates_description">Tells you when a ride is booked or cancelled.</string>
+    <string name="booked_details">%1$s from %2$s to %3$s\nDriver %4$s · %5$s\nYou\'ll get reminders before it leaves.</string>
+    <string name="cancelled_text">%1$s from %2$s to %3$s. Your seat was released.</string>
 </resources>

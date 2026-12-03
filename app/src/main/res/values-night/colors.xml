@@ -1,0 +1,13 @@
+<resources>
+    <!-- Dark theme: same brand red, lightened so text and outlines stay readable on dark surfaces. -->
+    <color name="campus_red">#E8566A</color>
+    <color name="campus_red_dark">#A6192E</color>
+    <color name="background">#121417</color>
+    <color name="surface">#1E2126</color>
+    <color name="route_blue">#8AB4F8</color>
+    <color name="ink">#E8EAED</color>
+    <color name="muted">#7D838C</color>
+    <color name="student_green">#81C995</color>
+    <color name="card_outline">#3A3F46</color>
+    <color name="preview_bg">#2A2F36</color>
+</resources>

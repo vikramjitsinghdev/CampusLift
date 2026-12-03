@@ -5,9 +5,14 @@
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/background" android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+        <!-- Light/dark toggle: text and icon are set in MainActivity to the theme it switches to. -->
+        <com.google.android.material.button.MaterialButton android:id="@+id/themeToggle"
+            style="@style/Widget.MaterialComponents.Button.TextButton.Icon"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end"
+            android:minHeight="48dp" android:textAllCaps="false" android:text="@string/theme_dark" app:icon="@drawable/ic_dark_mode" />
         <TextView android:id="@+id/welcome" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/welcome" android:textSize="26sp" android:textStyle="bold" android:textColor="@color/ink"
-            android:paddingTop="16dp" android:paddingBottom="20dp" android:accessibilityHeading="true" />
+            android:paddingBottom="20dp" android:accessibilityHeading="true" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
             android:background="@drawable/bg_ride_card" android:padding="20dp">

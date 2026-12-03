@@ -124,7 +124,7 @@ class RideDetailsActivity : AppCompatActivity() {
         binding.myRides.setOnClickListener { open(MyRidesActivity::class.java) }
         binding.retry.setOnClickListener { load() }
         binding.retryRoute.setOnClickListener { booking?.let(::showRoute) }
-        binding.cancelRide.setOnClickListener { cancel() }
+        binding.cancelRide.setOnClickListener { confirmCancel() }
         binding.showCode.setOnClickListener { showCode() }
         binding.scanCode.setOnClickListener { chooseScanner() }
         binding.endRide.setOnClickListener { advanceDemo(2) }
@@ -372,22 +372,28 @@ class RideDetailsActivity : AppCompatActivity() {
 
     private fun showCode() {
         val stage = booking?.demoStage ?: return
-        val code = QRCodeWriter().encode(DemoRide.code(bookingId, stage, System.currentTimeMillis()), BarcodeFormat.QR_CODE, 384, 384)
-        val pixels = IntArray(code.width * code.height) { i ->
-            if (code[i % code.width, i / code.width]) Color.BLACK else Color.WHITE
-        }
         val qr = ImageView(this).apply {
             contentDescription = getString(R.string.demo_qr_image)
             adjustViewBounds = true
             maxHeight = (260 * resources.displayMetrics.density).toInt()
-            setImageBitmap(Bitmap.createBitmap(pixels, code.width, code.height, Bitmap.Config.ARGB_8888))
+            // Student step: the team's own QR picture. Driver step: a generated code that expires.
+            if (stage == 0) setImageResource(R.drawable.student_qr) else setImageBitmap(generatedCode(stage))
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(binding.showCode.text)
-            .setMessage(R.string.demo_qr_help)
+            .setMessage(if (stage == 0) R.string.demo_student_qr_help else R.string.demo_qr_help)
             .setView(qr)
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    /** A one-time demo code for this booking and step, valid for two minutes (see [DemoRide.code]). */
+    private fun generatedCode(stage: Int): Bitmap {
+        val code = QRCodeWriter().encode(DemoRide.code(bookingId, stage, System.currentTimeMillis()), BarcodeFormat.QR_CODE, 384, 384)
+        val pixels = IntArray(code.width * code.height) { i ->
+            if (code[i % code.width, i / code.width]) Color.BLACK else Color.WHITE
+        }
+        return Bitmap.createBitmap(pixels, code.width, code.height, Bitmap.Config.ARGB_8888)
     }
 
     private fun chooseScanner() {
@@ -614,15 +620,39 @@ class RideDetailsActivity : AppCompatActivity() {
         if (trackingWanted) booking?.let(::showMapForTracking)
     }
 
+    /** Asks before cancelling, because a cancelled booking can't be restored. */
+    private fun confirmCancel() {
+        val item = booking ?: return
+        if (busy) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.cancel_confirm_title)
+            .setMessage(getString(R.string.cancel_confirm_message,
+                departureText(item.serviceDate, item.departureTime), item.pickup, item.destination))
+            .setNegativeButton(R.string.keep_ride, null)
+            .setPositiveButton(R.string.cancel_confirm_yes) { _, _ -> cancel() }
+            .show()
+    }
+
     private fun cancel() {
         if (busy) return
         setBusy(true)
         lifecycleScope.launch {
             try {
                 val changed = db.dao().cancelBooking(bookingId, DemoStudent.ID, ScheduleTime.now())
-                Toast.makeText(this@RideDetailsActivity,
-                    if (changed > 0) R.string.cancel_success else R.string.cancel_missing, Toast.LENGTH_SHORT).show()
-                show(db.dao().getBooking(bookingId, DemoStudent.ID))
+                val item = db.dao().getBooking(bookingId, DemoStudent.ID)
+                show(item)
+                if (changed > 0 && item != null) {
+                    RideReminders.notifyCancelled(applicationContext, item)
+                    // A clear popup, so the student knows the seat was released.
+                    MaterialAlertDialogBuilder(this@RideDetailsActivity)
+                        .setTitle(R.string.cancelled_ride)
+                        .setMessage(getString(R.string.cancel_done_message,
+                            departureText(item.serviceDate, item.departureTime), item.pickup, item.destination))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                } else {
+                    Toast.makeText(this@RideDetailsActivity, R.string.cancel_missing, Toast.LENGTH_SHORT).show()
+                }
             } catch (e: CancellationException) { throw e
             } catch (_: Exception) {
                 Toast.makeText(this@RideDetailsActivity, R.string.cancel_error, Toast.LENGTH_LONG).show()
@@ -640,8 +670,8 @@ class RideDetailsActivity : AppCompatActivity() {
         private const val EXTRA_BOOKING_ID = "bookingId"
         private const val KEY_TRACKING = "tracking"
         private const val KEY_ALERTED = "arrivalAlerted"
-        private const val PREFS = "campuslift"
-        private const val KEY_ASKED_NOTIFICATIONS = "askedNotifications"
+        private const val PREFS = RideReminders.PREFS
+        private const val KEY_ASKED_NOTIFICATIONS = RideReminders.KEY_ASKED_NOTIFICATIONS
         /** Re-request walking directions after moving this far. */
         private const val WALK_REFRESH_METERS = 150.0
         internal var routeFetcher: suspend (Location, Location) -> RouteResult = { pickup, destination ->
