@@ -1,0 +1,14 @@
+Add MapLibre maps, ride reminders, student location, destination search and new screens
+
+- Replace osmdroid with MapLibre + OpenStreetMap (OpenFreeMap, optional MapTiler);
+  interactive route maps; ORS moved to api.heigit.org after the old host shut down
+- Ride reminders 30 and 10 minutes before departure (WorkManager), plus a test reminder
+- Student location: nearest pickup, your position on the pickup map,
+  "Track me to pickup" with a walking route and a pickup alert
+- Destination is now a search bar for any place in Fredericton (ORS Pelias autocomplete);
+  the searched drop-off is stored on the booking (Room DB v5 + migration)
+- New Home layout; "Plan my ride" opens an Available times screen
+  (ride info, route map, Confirm ride) that leads to Your Ride
+- New Safety & Help screen with safety tips and demo-only Call/Text 911 buttons
+- API keys stay in git-ignored local.properties; added local.properties.example
+- Tests: 29 unit, 27 emulator; lint 0 errors

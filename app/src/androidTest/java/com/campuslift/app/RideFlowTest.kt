@@ -147,13 +147,19 @@ class RideFlowTest {
         }
     }
 
-    @Test fun homeButtonsOpenMyRidesAndSafetyAndEmergencyButtonsDoNothing() {
+    @Test fun homeButtonsOpenMyRidesAndSafetyAndEmergencyButtonsOpenDialerAndMessages() {
         val myRides = instrumentation.addMonitor(MyRidesActivity::class.java.name, null, false)
         val safety = instrumentation.addMonitor(SafetyActivity::class.java.name, null, false)
-        // Anything that would dial, call or text is caught here (and blocked) so the test can check it never happens.
-        val emergency = instrumentation.addMonitor(IntentFilter().apply {
-            addAction(Intent.ACTION_DIAL); addAction(Intent.ACTION_CALL); addAction(Intent.ACTION_SENDTO); addAction(Intent.ACTION_VIEW)
+        // These monitors block the real dialer/Messages from opening, and only count a hit when the
+        // intent is exactly "dial pad with 911" or "Messages conversation with 911".
+        val dial911 = instrumentation.addMonitor(IntentFilter(Intent.ACTION_DIAL).apply {
+            addDataScheme("tel"); addDataSchemeSpecificPart("911", android.os.PatternMatcher.PATTERN_LITERAL)
         }, null, true)
+        val text911 = instrumentation.addMonitor(IntentFilter(Intent.ACTION_SENDTO).apply {
+            addDataScheme("smsto"); addDataSchemeSpecificPart("911", android.os.PatternMatcher.PATTERN_LITERAL)
+        }, null, true)
+        // ACTION_CALL would place the call without the student's final tap; it must never be used.
+        val autoCall = instrumentation.addMonitor(IntentFilter(Intent.ACTION_CALL), null, true)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { home ->
                 home.onActivity { it.findViewById<View>(R.id.myRides).performClick() }
@@ -167,14 +173,18 @@ class RideFlowTest {
                     screen.findViewById<View>(R.id.text911).performClick()
                 }
                 instrumentation.waitForIdleSync()
-                assertEquals("Showcase buttons must not call or text", 0, emergency.hits)
+                assertEquals("Call 911 should open the dial pad with 911", 1, dial911.hits)
+                assertEquals("Text 911 should open Messages with 911", 1, text911.hits)
+                assertEquals("The app must never place a call by itself", 0, autoCall.hits)
                 assertFalse(screen.isFinishing)
                 instrumentation.runOnMainSync { screen.finish() }
             }
         } finally {
             instrumentation.removeMonitor(myRides)
             instrumentation.removeMonitor(safety)
-            instrumentation.removeMonitor(emergency)
+            instrumentation.removeMonitor(dial911)
+            instrumentation.removeMonitor(text911)
+            instrumentation.removeMonitor(autoCall)
         }
     }
 
@@ -251,17 +261,29 @@ class RideFlowTest {
         home.onActivity { it.findViewById<View>(R.id.findRide).performClick() }
     }
 
+    /**
+     * Finds [text] in any window on screen. Android 12L can report the activity, not the dialog
+     * on top of it, as the "active" window, so searching only rootInActiveWindow missed dialogs.
+     */
     private fun findText(text: String): android.view.accessibility.AccessibilityNodeInfo {
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         val deadline = SystemClock.elapsedRealtime() + 5000
+        var roots: List<android.view.accessibility.AccessibilityNodeInfo>
         do {
-            val nodes = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)
-            nodes?.firstOrNull {
-                it.packageName?.toString() == context.packageName &&
-                    it.text?.toString()?.equals(text, ignoreCase = true) == true
-            }?.let { return it }
+            roots = listOfNotNull(automation.rootInActiveWindow) + automation.windows.mapNotNull { it.root }
+            for (root in roots) {
+                root.findAccessibilityNodeInfosByText(text)?.firstOrNull {
+                    it.packageName?.toString() == context.packageName &&
+                        it.text?.toString()?.equals(text, ignoreCase = true) == true
+                }?.let { return it }
+            }
             SystemClock.sleep(100)
         } while (SystemClock.elapsedRealtime() < deadline)
-        error("Could not find $text")
+        val seen = roots.map { "${it.packageName}: ${it.className}" }.distinct()
+        error("Could not find $text. Windows on screen: $seen")
     }
 
     private fun tapText(text: String) {

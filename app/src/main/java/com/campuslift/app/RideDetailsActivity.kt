@@ -311,8 +311,8 @@ class RideDetailsActivity : AppCompatActivity() {
     }
 
     private fun showMapForTracking(item: MyBookingItem) {
-        binding.map.visibility = View.VISIBLE
-        binding.attribution.visibility = View.VISIBLE
+        routeMap.setVisible(true)
+        binding.attribution.visibility = if (routeMap.available) View.VISIBLE else View.GONE
         if (routeMap.stops.isEmpty() && demoPoints.size == 2) routeMap.show(emptyList(), stopsFor(item, demoPoints))
     }
 
@@ -320,7 +320,7 @@ class RideDetailsActivity : AppCompatActivity() {
         val item = booking ?: return
         routeMap.setStudent(point)
         val pickup = demoPoints.firstOrNull() ?: return   // pickup coordinates still loading
-        if (binding.map.visibility != View.VISIBLE) showMapForTracking(item)
+        if (routeMap.available && binding.map.visibility != View.VISIBLE) showMapForTracking(item)
         val meters = GeoMath.distanceMeters(point, pickup)
         if (!framedForTracking && meters < GeoMath.WALKABLE_METERS) {
             framedForTracking = true
@@ -480,10 +480,12 @@ class RideDetailsActivity : AppCompatActivity() {
         if (!vehicleShown) {
             if (routePoints.isEmpty()) {
                 // No live route: show a straight line between the two stops for the simulation.
-                binding.routeInfo.setText(R.string.demo_direct_path)
-                binding.routePreview.visibility = View.GONE
-                binding.map.visibility = View.VISIBLE
-                binding.attribution.visibility = View.VISIBLE
+                if (routeMap.available) {
+                    binding.routeInfo.setText(R.string.demo_direct_path)
+                    binding.routePreview.visibility = View.GONE
+                    routeMap.setVisible(true)
+                    binding.attribution.visibility = View.VISIBLE
+                }
                 routeMap.show(points, stopsFor(item, points))
             }
             vehicleShown = true
@@ -547,15 +549,20 @@ class RideDetailsActivity : AppCompatActivity() {
                     val route = result.route
                     routeLoaded = true
                     binding.retryRoute.visibility = View.GONE
-                    binding.routePreview.visibility = View.GONE
                     binding.routeInfo.text = getString(R.string.route_summary, item.pickup, item.destination,
                         route.distanceMeters / 1000, ceil(route.durationSeconds / 60).toInt())
                     val points = route.points
                     routePoints = points
                     vehicleShown = false
                     routeMap.setVehicle(null)
-                    binding.map.visibility = View.VISIBLE
-                    binding.attribution.visibility = View.VISIBLE
+                    if (routeMap.available) {
+                        binding.routePreview.visibility = View.GONE
+                        routeMap.setVisible(true)
+                        binding.attribution.visibility = View.VISIBLE
+                    } else {
+                        // No OpenGL ES 3.0 for the map: keep the live distance/time text with the preview picture.
+                        showPreviewImage(item)
+                    }
                     routeMap.show(points, stopsFor(item, points))   // replaces any earlier line and pins
                     updateTracking()
                 } else {
@@ -573,14 +580,22 @@ class RideDetailsActivity : AppCompatActivity() {
         }
     }
 
+    /** Shows the supplied route screenshot for this trip, if there is one, and returns it. */
+    private fun showPreviewImage(item: MyBookingItem): Int? {
+        val image = previewDestinationId?.let { RoutePreviews.image(item.pickupId, it) }
+        binding.routePreview.visibility = if (image == null) View.GONE else View.VISIBLE
+        image?.let { binding.routePreview.setImageResource(it) }
+        return image
+    }
+
     private fun fallback(item: MyBookingItem, error: RouteError? = null) {
         if (booking?.demoStage == 2 && demoPoints.size == 2) {
             updateTracking()
             return
         }
-        binding.map.visibility = View.GONE
+        routeMap.setVisible(false)
         binding.attribution.visibility = View.GONE
-        val image = previewDestinationId?.let { RoutePreviews.image(item.pickupId, it) }
+        val image = showPreviewImage(item)
         val errorText = error?.let {
             getString(when (it) {
                 RouteError.MISSING_KEY -> R.string.key_missing
@@ -593,8 +608,6 @@ class RideDetailsActivity : AppCompatActivity() {
         }
         val fallbackText = getString(if (image == null) R.string.preview_unavailable else R.string.preview_fallback)
         binding.routeInfo.text = if (errorText != null) "$errorText\n$fallbackText" else fallbackText
-        binding.routePreview.visibility = if (image == null) View.GONE else View.VISIBLE
-        image?.let { binding.routePreview.setImageResource(it) }
         val canRetry = error != null && error != RouteError.MISSING_KEY && error != RouteError.MISSING_COORDINATES
         binding.retryRoute.visibility = if (canRetry) View.VISIBLE else View.GONE
         // While tracking, keep the map so the student still sees themselves and the pickup.

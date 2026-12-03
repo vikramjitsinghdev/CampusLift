@@ -1,5 +1,48 @@
 # Campus Lift verification
 
+## Every Android version (API 26–37) and battery checks (CS2063 Lecture 12), December 1, 2026
+
+Twelve emulators, one per supported API level, each booted fresh (`-wipe-data`, headless, `-gpu auto`). Scripts and every result file (summary.json, test XML, screenshots, batterystats, gfxinfo, monkey log, crash log) are in `.verification/api-matrix/`.
+
+**Bug found and fixed: native crash on phones without OpenGL ES 3.0.** On API 26 the app crashed (SIGSEGV in MapLibre's `TextureViewRend` thread) whenever a map was shown: in `RideDetailsRouteTest` and in the monkey test. The API 26–30 emulators only offer OpenGL ES 2.0 (logcat showed `eglCreateContext ... maj 2 min 0`), and MapLibre 11 needs ES 3.0.
+- Fix: `CampusMap.isSupported()` checks `reqGlEsVersion >= 3.0`. Without it the map is never started and stays hidden. *Your Ride* keeps the live distance/time text and shows the route picture, and Home hides *Choose pickup on map* (the dropdown and *Nearest pickup* still work). All map show/hide calls go through `CampusMap.setVisible()`.
+- New test `withoutMapSupportLiveRouteShowsTextAndPreviewWithoutCrashing` forces this path on every API level.
+- After the fix, API 26 passed all 28 tests and a 1,500-event monkey run with an empty crash log.
+
+**Test fix (no app change):** `RideFlowTest.findText` only searched `rootInActiveWindow`. On API 32 the check-in dialog was on screen (screenshot taken) but Android reported the activity as the active window, so the QR check-in test failed twice. It now searches every window and lists them if the text is missing. After the fix it passed on API 32.
+
+| Android | OpenGL ES | 28 emulator tests (final run) | Call 911 / Text 911 | Doze, rare App Standby bucket, 4% battery + Battery Saver | App in background | Monkey (1,500 events) | CampusLift crashes |
+|---|---|---|---|---|---|---|---|
+| 8.0 (API 26) | 2.0 (not reported) | 28/28 | Dial pad with 911 / Messages to 911 | Opens normally | No wake locks, jobs, alarms that ran, or location requests | Finished | None |
+| 8.1 (API 27) | 2.0 | 28/28 | Same | Same | Same | Finished | None |
+| 9 (API 28) | 2.0 | 28/28 | Same | Same | Same | Finished | None |
+| 10 (API 29) | 2.0 | 28/28 | Same | Same | Same | Finished | None |
+| 11 (API 30) | 2.0 | 28/28 | Same | Same | Same | Finished | None |
+| 12 (API 31) | 3.0 | 28/28 | Same | Same | Same | Finished | None |
+| 12L (API 32) | 3.0 | 27/28 (see below) | Same | Same | 2 WorkManager reminder jobs pending, 0 ran | Finished | None |
+| 13 (API 33) | 3.0 | 28/28 | Same | Same | None | Finished | None (System UI crashed once on the simulated low battery, see below) |
+| 14 (API 34) | 3.0 | 28/28 | Same | Same | None | Finished | None |
+| 15 (API 35) | 3.0 | 28/28 | Same | Same | None | Finished | None |
+| 16 (API 36) | 3.0 | 28/28 | Same | Same | None | Finished | None |
+| 17 (API 37) | 3.0 | 28/28 | Same | Same | None | Finished | None |
+
+- **Battery (batterystats, per app UID, ~2 min run: ~1 min on Home, then background, Doze, standby, low battery):** on every API level CampusLift held no wake locks of its own (only the system `*launch*` lock while opening), ran no jobs, used no GPS, and had no active location request after going to the background. App CPU was about 3–13 s (user + system) over the run, rising on newer versions where the map is drawn; API 29 recorded almost none (6 ms), which looks like an accounting gap on that image. Emulators have no real battery hardware, so mAh estimates are not meaningful; per-app network use was not attributed on the emulators.
+- On API 26 an `RTC_WAKEUP` alarm far in the future belongs to WorkManager's force-stop check; it does not fire in practice.
+- The 2 pending jobs on API 32 were reminders for a booking left behind when the check-in test failed in that run. The reminder worker re-reads the booking and does nothing if it is gone.
+- **Known flaky test:** `homeAndAvailableTimesWorkInLandscape` timed out ("ride cards in landscape", 20 s) once on a freshly booted API 26 and once on API 32. On a warmed-up API 32 emulator it passed 3 out of 3 runs. `bookCheckInFromScreenshotsAndFinishDemo` also timed out once on a fresh API 26 and passed in the later run.
+- **Frame timing (`dumpsys gfxinfo` while scrolling Home):** janky frames ranged from 24% (API 36) to 100% (API 28). These emulators draw in software, so this does not say much about real phones; measure on a physical phone before drawing conclusions.
+- **API 33:** `com.android.systemui` crashed once (`Unknown authority com.google.android.flipendo.api` in its battery-warning code) when the test set the battery to 4% with Battery Saver. This is the emulator image's own UI, not CampusLift.
+- **Large text and dark mode:** with font scale 1.3 the screens still fit; only the destination hint is cut off ("Search any place in Frederict…"). The app has no dark theme: it stays light when the phone is in dark mode.
+- Also: `assembleDebug` passed, 29 unit tests passed, `lintDebug` 0 errors / 36 warnings (unchanged).
+- **Not verified:** a physical phone (so no real battery drain, GPU frame times or Battery Historian timeline; Docker Desktop failed to start on this PC, so Historian was not run), whether live ORS routes and map tiles loaded on each version (the route tests use stubbed routes), and the release build.
+
+## Call 911 / Text 911 open the phone's dialer and Messages, December 1, 2026
+
+- `SafetyActivity`: **Call 911** sends `ACTION_DIAL` with `tel:911` (dial pad opens with 911 typed in; the call is never placed automatically). **Text 911** sends `ACTION_SENDTO` with `smsto:911` and no message body (Messages opens to a 911 conversation; nothing is sent). No new permissions. If a device has no dialer or messaging app, a short message is shown instead of crashing.
+- `assembleDebug` passed. 29 unit tests passed. `lintDebug`: 0 errors, 36 warnings (unchanged). All 27 emulator tests passed on API 37, including the updated `homeButtonsOpenMyRidesAndSafetyAndEmergencyButtonsOpenDialerAndMessages`, which checks both intents and that `ACTION_CALL` is never used.
+- Checked by hand on the API 37 emulator: Call 911 opened the Google Phone keypad showing 911 with Call not pressed; Text 911 opened Google Messages "Texting with 911" with an empty box. Back returned to Safety & Help. Screenshots: `.verification/call911-dialpad.png`, `.verification/text911-messages.png`, `.verification/safety-911-buttons.png`.
+- Not verified: a physical phone with a SIM.
+
 ## Destination search, new Home, Available times and Safety & Help, November 27, 2026
 
 - `assembleDebug` passed. 29 unit tests passed (3 new in `PlaceSearchTest`). All 27 emulator tests passed on API 37. `lintDebug` reported 0 errors and 36 warnings, after 10 unused strings were removed.

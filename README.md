@@ -57,7 +57,7 @@ It is a **prototype**. Rides, drivers and vehicles are demo data stored on the p
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/home.png" width="230" alt="Home screen"> | <img src="docs/screenshots/destination-search.png" width="230" alt="Destination search suggestions"> | <img src="docs/screenshots/available-times.png" width="230" alt="Available times with ride info and route map"> |
 | **Your Ride** | **Track me to pickup** | **Safety & Help** |
-| <img src="docs/screenshots/your-ride.png" width="230" alt="Ride confirmed screen"> | <img src="docs/screenshots/track-me-to-pickup.png" width="230" alt="Live walking route to the pickup"> | <img src="docs/screenshots/safety-help.png" width="230" alt="Safety tips and demo emergency buttons"> |
+| <img src="docs/screenshots/your-ride.png" width="230" alt="Ride confirmed screen"> | <img src="docs/screenshots/track-me-to-pickup.png" width="230" alt="Live walking route to the pickup"> | <img src="docs/screenshots/safety-help.png" width="230" alt="Safety tips and 911 emergency buttons"> |
 
 <sub>Screenshots taken on the API 37 Android emulator, November 2026.</sub>
 
@@ -94,7 +94,7 @@ It is a **prototype**. Rides, drivers and vehicles are demo data stored on the p
 
 ### 🛟 Safety & Help (`SafetyActivity`)
 - Clear safety tips: wait in a well-lit spot, match the driver and plate before getting in, use the QR check-in, tell a friend.
-- **Call 911** and **Text 911** buttons. ⚠️ They are **for show only**: they have no click handlers and never dial or text anyone. A UI test makes sure of that.
+- **Call 911** and **Text 911** buttons. ⚠️ **Call 911** opens the phone's dial pad with 911 already typed in, and **Text 911** opens Messages in a conversation with 911 and an empty message box. Nothing is called or sent automatically: the student makes the final tap, so no call or SMS permission is needed. A UI test checks both intents and that the app never places a call itself.
 
 ---
 
@@ -108,7 +108,7 @@ flowchart LR
     D -->|End demo ride| E[Completed]
     C -->|Cancel ride| F[Cancelled]
     A -->|My Rides| G[History tabs]
-    A -->|Safety & Help| H[Tips + demo 911 buttons]
+    A -->|Safety & Help| H[Tips + 911 dial pad / Messages buttons]
 ```
 
 ---
@@ -223,7 +223,7 @@ app/src/main/
 │   ├── PlanRideActivity.kt      # Available times: ride cards, info, map, confirm
 │   ├── RideDetailsActivity.kt   # Your Ride: status, route, reminders, tracking, QR demo
 │   ├── MyRidesActivity.kt       # History tabs: Active / Completed / Cancelled
-│   ├── SafetyActivity.kt        # Safety tips + show-only 911 buttons
+│   ├── SafetyActivity.kt        # Safety tips + 911 buttons (open dial pad / Messages)
 │   ├── data/                    # Room: entities, DAO, database + migrations, JSON seeder, schedule time
 │   ├── location/                # StudentLocation (GPS), GeoMath (distance, nearest pickup)
 │   ├── notify/                  # Ride reminders (WorkManager), timing, notification worker
@@ -298,13 +298,14 @@ Cancelling is also a transaction, allowed until 30 minutes after departure.
 | Suite | Count | What it covers |
 | --- | :---: | --- |
 | **JVM unit tests** (`testDebugUnitTest`) | 29 | `ScheduleTimeTest`, `ServiceShiftTest`, `RouteModelsTest`, `RoutePreviewsTest`, `DemoRideTest`, `ReminderTimingTest` (reminder times, overnight rides, phone timezone), `GeoMathTest` (distances, nearest pickup, walking minutes), `PlaceSearchTest` (Pelias results, bad entries, duplicates) |
-| **Emulator tests** (`connectedDebugAndroidTest`) | 27 | `DatabaseTest` (seed, times per date, booking rules, searched drop-off, cancellation cutoff, history, concurrency, seed refresh), `MigrationTest` (v1→v5, v3 + seed sync, v4→v5), `MainViewModelTest` (date races, error messages), `RideDetailsRouteTest` (route retry, missing-key fallback), `RideFlowTest` (full flows below) |
+| **Emulator tests** (`connectedDebugAndroidTest`) | 28 | `DatabaseTest` (seed, times per date, booking rules, searched drop-off, cancellation cutoff, history, concurrency, seed refresh), `MigrationTest` (v1→v5, v3 + seed sync, v4→v5), `MainViewModelTest` (date races, error messages), `RideDetailsRouteTest` (route retry, missing-key fallback, no-map phones), `RideFlowTest` (full flows below) |
 | **Lint** (`lintDebug`) | — | 0 errors |
+| **Every Android version** (API 26–37) | 12 emulators | All 28 emulator tests, a real tap-through of Call 911 / Text 911, battery checks (Doze, App Standby, 4% battery with Battery Saver, wake locks, jobs, background location), frame timing, and a 1,500-event monkey stress test. Scripts and results: `.verification/api-matrix/` |
 
 `RideFlowTest` drives the real UI:
 - Plan my ride → Available times → Confirm → Your Ride → cancel → found in My Rides,
 - the Home and Available times screens in landscape,
-- the My Rides and Safety & Help buttons, and that the 911 buttons start nothing,
+- the My Rides and Safety & Help buttons, and that the 911 buttons open the dial pad and Messages with 911 (never an automatic call),
 - the full QR check-in demo.
 
 See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which device, and what is not verified yet.
@@ -321,6 +322,7 @@ See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which 
 | `jlink` errors during the build | Use a full JDK 17/21, such as Android Studio's bundled JDK, not a JRE. |
 | No reminder notification | Tap **Turn on reminders** and allow notifications (Android 13+). |
 | *Nearest pickup* does nothing on the emulator | Set a location with `adb emu geo fix <lon> <lat>` first. |
+| No map, only the route picture, and no *Choose pickup on map* button | The phone/emulator reports OpenGL ES 2.0 (e.g. the API 26–30 emulators). MapLibre needs ES 3.0, so the app skips the map instead of crashing. The API 31+ emulators and most current phones report 3.0 or higher. |
 
 ---
 
@@ -342,12 +344,14 @@ See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which 
 - No accounts, payment or real dispatch: one demo student, demo drivers and schedule.
 - Vehicle movement in the QR demo is simulated. The student's own location is real.
 - The pickup alert only works while *Your Ride* is open (no background geofencing).
-- Only tested on the API 37 emulator so far.
+- Tested on emulators for every supported Android version (8.0–17, API 26–37), not yet on a physical phone.
+- No dark theme yet (the lecture recommends one to save battery on OLED screens).
 
 **Next up**
 - [ ] UI/UX design pass (layout polish, consistent styling)
 - [ ] App icon
-- [ ] Test on a physical phone and on Android 8 (API 26)
+- [ ] Test on a physical phone
+- [ ] Dark theme
 - [ ] Background geofencing (would need background-location permission and a foreground service)
 - [ ] Final submission package: APK, source ZIP without `local.properties`, report PDF
 

@@ -1,11 +1,14 @@
 package com.campuslift.app.ui
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.RectF
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.View
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.campuslift.app.BuildConfig
@@ -71,7 +74,24 @@ class CampusMap(
     private var pendingFit = false
     private val density = view.resources.displayMetrics.density
 
+    /**
+     * False when the phone's GPU lacks OpenGL ES 3.0, which MapLibre needs (for example the
+     * Android 8.0/8.1 emulators). The map then never starts and stays hidden, the screen keeps
+     * its text and route preview, and the app does not crash. Route, pins and dots are still
+     * recorded in [route], [stops] and [vehicle].
+     */
+    val available: Boolean = isSupported(view.context)
+
+    /** Shows or hides the map. It always stays hidden when the map is not [available]. */
+    fun setVisible(visible: Boolean) {
+        view.visibility = if (visible && available) View.VISIBLE else View.GONE
+    }
+
     init {
+        if (available) startMap(savedInstanceState, owner) else view.visibility = View.GONE
+    }
+
+    private fun startMap(savedInstanceState: Bundle?, owner: LifecycleOwner?) {
         view.onCreate(savedInstanceState)
         keepGesturesInsideMap()
         view.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
@@ -150,8 +170,8 @@ class CampusMap(
     }
 
     /** For maps without a lifecycle owner, such as the one inside a dialog. */
-    fun start() { view.onStart(); view.onResume() }
-    fun stop() { view.onPause(); view.onStop(); view.onDestroy() }
+    fun start() { if (available) { view.onStart(); view.onResume() } }
+    fun stop() { if (available) { view.onPause(); view.onStop(); view.onDestroy() } }
 
     private fun addLayers(s: Style) {
         val context = view.context
@@ -294,6 +314,21 @@ class CampusMap(
         private const val DESTINATION = "destination"
         private const val RADIUS = "radius"
         private var initialized = false
+        private const val GLES_3_0 = 0x30000
+
+        /** Tests set this to check the no-map path on any device. */
+        @VisibleForTesting
+        var forceUnsupported = false
+
+        /**
+         * MapLibre's OpenGL renderer needs OpenGL ES 3.0. On a GPU with only ES 2.0 it crashes
+         * natively (seen on the API 26/27 emulators), so screens check this and skip the map.
+         */
+        fun isSupported(context: Context): Boolean {
+            if (forceUnsupported) return false
+            val activityManager = context.getSystemService(ActivityManager::class.java) ?: return false
+            return activityManager.deviceConfigurationInfo.reqGlEsVersion >= GLES_3_0
+        }
 
         /** Call before inflating any layout that contains a MapLibre MapView. */
         fun init(context: Context) {

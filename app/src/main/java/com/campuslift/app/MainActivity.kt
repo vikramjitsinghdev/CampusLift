@@ -100,6 +100,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.pickupMap.setOnClickListener { showPickupMap() }
+        // Phones without OpenGL ES 3.0 can't draw the map; the dropdown and "nearest pickup" still work.
+        if (!CampusMap.isSupported(this)) binding.pickupMap.visibility = View.GONE
         binding.nearestPickup.setOnClickListener {
             if (LocationAccess.granted(this)) findNearestPickup() else askLocation.launch(LocationAccess.PERMISSIONS)
         }
@@ -311,6 +313,7 @@ class MainActivity : AppCompatActivity() {
     // ---- Pickup: map and nearest ----
 
     private fun showPickupMap() {
+        if (!CampusMap.isSupported(this)) return
         // TextureView mode renders correctly inside a dialog and a scrolling page.
         val map = MapView(this, MapLibreMapOptions.createFromAttributes(this).textureMode(true)).apply {
             contentDescription = getString(R.string.pickup_map)

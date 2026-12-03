@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Safety & Help: tips plus showcase emergency buttons (they don't call or text). -->
+<!-- Safety & Help: tips plus emergency buttons that open the dial pad / Messages with 911 ready (never auto-call or auto-send). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/background">

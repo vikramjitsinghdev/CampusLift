@@ -133,7 +133,9 @@
     <string name="emergency_title">Emergency</string>
     <string name="text_911">Text 911</string>
     <string name="call_911">Call 911</string>
-    <string name="emergency_demo_note">Demo buttons: they don\'t call or text anyone. In a real emergency, dial 911 on your phone.</string>
+    <string name="emergency_demo_note">These buttons open your phone\'s dial pad or Messages with 911 ready. Nothing is called or sent until you tap Call or Send yourself.</string>
+    <string name="no_dialer_app">This device can\'t make phone calls. Use another phone to call 911.</string>
+    <string name="no_messages_app">No messaging app found. Use another phone to text 911, or call 911.</string>
 
     <!-- Ride reminders and pickup alerts -->
     <string name="channel_reminders">Ride reminders</string>
