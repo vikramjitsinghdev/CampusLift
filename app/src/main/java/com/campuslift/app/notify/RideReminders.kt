@@ -101,7 +101,19 @@ object RideReminders {
         postUpdate(context, item, context.getString(R.string.cancelled_ride), text, text)
     }
 
-    /** One id per booking, so "cancelled" replaces "confirmed" instead of stacking. */
+    /** "Ride completed" notification, after the live ride or the QR demo ends. Clears reminders and pickup alerts. */
+    fun notifyCompleted(context: Context, item: MyBookingItem) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(item.bookingId)
+        manager.cancel(ARRIVAL_ID_OFFSET + item.bookingId)
+        cancel(context, item.bookingId)
+        postUpdate(context, item, context.getString(R.string.completed_ride),
+            context.getString(R.string.completed_text, item.destination),
+            context.getString(R.string.completed_details,
+                context.departureText(item.serviceDate, item.departureTime), item.pickup, item.destination, item.driverName))
+    }
+
+    /** One id per booking, so "cancelled" or "completed" replaces "confirmed" instead of stacking. */
     @SuppressLint("MissingPermission")   // checked by canNotify()
     private fun postUpdate(context: Context, item: MyBookingItem, title: String, text: String, details: String) {
         if (!canNotify(context)) return

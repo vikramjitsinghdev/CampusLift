@@ -11,7 +11,7 @@
   <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-26-blue">
   <img alt="Room" src="https://img.shields.io/badge/database-Room%20v5-orange">
   <img alt="Maps" src="https://img.shields.io/badge/maps-MapLibre%20%2B%20OpenStreetMap-2E7D32">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-29%20unit%20%7C%2029%20emulator-success">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-29%20unit%20%7C%2031%20emulator-success">
 </p>
 
 ---
@@ -85,9 +85,17 @@ It is a **prototype**. Rides, drivers and vehicles are demo data stored on the p
 - Route map to the exact drop-off you searched.
 - **Ride reminders:** notifications 30 and 10 minutes before departure, plus *Send a test reminder* for demos.
 - **Track me to pickup:** live position, distance, walking time and a dashed green walking route. Within 60 m of the pickup it shows *"You're at …"* and sends a pickup alert.
-- **QR check-in demo:** the student and the driver scan each other's codes, all on one phone. *Student: Show QR* shows the team's QR picture (`res/drawable-nodpi/student_qr.png`); the driver's code is generated and expires after two minutes. A simulated ride follows.
+- **QR check-in demo:** the student and the driver scan each other's codes, all on one phone. *Student: Show QR* shows the team's QR picture (`res/drawable-nodpi/student_qr.png`); the driver's code is generated and expires after two minutes. The ride is then in progress and can be tracked live on *Live ride*.
+- **Start ride:** skips the QR steps and opens *Live ride* (below). Once started, the button reads *Open live ride*.
 - **Cancel ride:** asks first (*Keep ride* / *Yes, cancel ride*), then a popup confirms the cancellation and that the seat was released.
 - **Ride update notifications:** *Ride confirmed* right after booking and *Ride cancelled* after cancelling (tap to open Your Ride). On Android 13+ the app asks for notification permission once, at the first *Confirm ride*.
+
+### 🚦 Live ride (`LiveRideActivity`)
+- Opened by **Start ride** on *Your Ride* once the student has boarded. Like the ride screen in Uber or URide, it shows the trip on an interactive map (pickup, destination, road route) and **your live location** as a green dot.
+- **Live only, nothing simulated:** the position, distance left, progress and arrival estimate all come from the phone's real GPS/network location, updated every few seconds. **Re-center** brings you and the destination back into view.
+- The ride **completes on its own** when your live location reaches the destination (within 60 m), or when you tap **Complete ride**.
+- Either way a *Ride completed* popup appears and a **Ride completed** notification is sent. The popup's **Back to Home** closes the screen and returns to Home; the ride moves to *Completed* in My Rides.
+- Location is used only while the screen is open, and the screen stays on during the ride. If location is off or not allowed, the screen says so and offers a button to turn it on.
 
 ### 📋 My Rides (`MyRidesActivity`)
 - Full booking history in three tabs: **Active**, **Completed** and **Cancelled**. Nothing is ever deleted.
@@ -111,6 +119,8 @@ flowchart LR
     A[Home<br/>pickup, destination,<br/>date, time] -->|Plan my ride| B[Available times<br/>ride cards, info, map]
     B -->|Confirm ride| C[Your Ride<br/>reminders, tracking,<br/>QR check-in]
     C -->|QR scans| D[Ride in progress]
+    C -->|Start ride| L[Live ride<br/>map, live location]
+    L -->|Arrived or Complete ride| E
     D -->|End demo ride| E[Completed]
     C -->|Cancel ride| F[Cancelled]
     A -->|My Rides| G[History tabs]
@@ -209,11 +219,22 @@ adb emu geo fix -66.6460 45.9480     # about 470 m from the SUB
 adb emu geo fix -66.64150 45.94522   # at the SUB, which triggers the pickup alert
 ```
 
+### Live ride
+1. Open an active booking (Home → My Rides → Active → tap the ride) and tap **Start ride**. Allow location when asked.
+2. *Live ride* opens and follows your real location on the map as you travel. Tap **Complete ride** at any time.
+3. When you reach the destination, or after Complete ride, the *Ride completed* popup and notification appear; tap **Back to Home**. The ride is now under *Completed*.
+
+On an emulator there is no real movement, so send positions yourself, for example on the way to and then at Head Hall:
+```powershell
+adb emu geo fix -66.6430 45.9470     # on the way
+adb emu geo fix -66.64195 45.94964   # at Head Hall: the ride completes
+```
+
 ### QR check-in on one phone
 1. Open an active booking and tap **Student: Show QR**, take a screenshot, and close the dialog.
 2. Tap **Driver: Scan student QR**, then **Choose QR image**, and pick that screenshot.
 3. Repeat with **Driver: Show QR** and **Student: Scan driver QR**.
-4. A simulated 30-second ride runs. Tap **End demo ride** to complete it.
+4. The ride is now in progress. Tap **Open live ride** to track it live, or **Complete ride** to finish it.
 
 The student code is the team's QR picture and doesn't expire; the driver's generated code expires after two minutes. Both scan buttons can also use the camera for a code shown on another screen.
 
@@ -227,7 +248,8 @@ app/src/main/
 ├── java/com/campuslift/app/
 │   ├── MainActivity.kt          # Home: plan your schedule, destination search
 │   ├── PlanRideActivity.kt      # Available times: ride cards, info, map, confirm
-│   ├── RideDetailsActivity.kt   # Your Ride: status, route, reminders, tracking, QR demo
+│   ├── RideDetailsActivity.kt   # Your Ride: status, route, reminders, tracking, QR demo, Start ride
+│   ├── LiveRideActivity.kt      # Live ride: map, live GPS location, status, Complete ride
 │   ├── MyRidesActivity.kt       # History tabs: Active / Completed / Cancelled
 │   ├── SafetyActivity.kt        # Safety tips + 911 buttons (open dial pad / Messages)
 │   ├── data/                    # Room: entities, DAO, database + migrations, JSON seeder, schedule time
@@ -305,17 +327,19 @@ Cancelling is also a transaction, allowed until 30 minutes after departure.
 | Suite | Count | What it covers |
 | --- | :---: | --- |
 | **JVM unit tests** (`testDebugUnitTest`) | 29 | `ScheduleTimeTest`, `ServiceShiftTest`, `RouteModelsTest`, `RoutePreviewsTest`, `DemoRideTest`, `ReminderTimingTest` (reminder times, overnight rides, phone timezone), `GeoMathTest` (distances, nearest pickup, walking minutes), `PlaceSearchTest` (Pelias results, bad entries, duplicates) |
-| **Emulator tests** (`connectedDebugAndroidTest`) | 29 | `DatabaseTest` (seed, times per date, booking rules, same-time conflicts, searched drop-off, cancellation cutoff, history, concurrency, seed refresh), `MigrationTest` (v1→v5, v3 + seed sync, v4→v5), `MainViewModelTest` (date races, error messages), `RideDetailsRouteTest` (route retry, missing-key fallback, no-map phones), `RideFlowTest` (full flows below) |
+| **Emulator tests** (`connectedDebugAndroidTest`) | 31 | `DatabaseTest` (seed, times per date, booking rules, same-time conflicts, searched drop-off, cancellation cutoff, history, concurrency, seed refresh), `MigrationTest` (v1→v5, v3 + seed sync, v4→v5), `MainViewModelTest` (date races, error messages), `RideDetailsRouteTest` (route retry, missing-key fallback, no-map phones), `RideFlowTest` (full flows below) |
 | **Lint** (`lintDebug`) | — | 0 errors |
-| **Every Android version** (API 26–37) | 12 emulators | All 28 emulator tests, a real tap-through of Call 911 / Text 911, battery checks (Doze, App Standby, 4% battery with Battery Saver, wake locks, jobs, background location), frame timing, and a 1,500-event monkey stress test. Scripts and results: `.verification/api-matrix/` |
+| **Every Android version** (API 26–37) | 12 emulators | All 28 emulator tests (the suite before Live ride was added), a real tap-through of Call 911 / Text 911, battery checks (Doze, App Standby, 4% battery with Battery Saver, wake locks, jobs, background location), frame timing, and a 1,500-event monkey stress test. Scripts and results: `.verification/api-matrix/` |
 
 `RideFlowTest` drives the real UI:
 - Plan my ride → Available times → Confirm → Your Ride → cancel (Keep ride, then Yes, cancel ride and the confirmation popup) → found in My Rides,
 - the Home and Available times screens in landscape,
 - the My Rides and Safety & Help buttons, and that the 911 buttons open the dial pad and Messages with 911 (never an automatic call),
-- the full QR check-in demo.
+- the full QR check-in demo,
+- Start ride → Live ride → Complete ride → popup → back to Home, with the ride in *Completed*,
+- arriving at the destination with live location (Android's test location provider) completes the ride automatically.
 
-See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which device, and what is not verified yet.
+Results of the run on every Android version are kept locally in `.verification/api-matrix/` (git-ignored).
 
 ---
 
@@ -327,6 +351,7 @@ See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which 
 | The destination search only shows campus places | Same as above: place search needs the ORS key and network. |
 | Build error about Kotlin metadata after upgrading MapLibre | MapLibre 12+ needs Kotlin 2.2. Stay on 11.13.5, or upgrade Kotlin, KSP and Room together. |
 | `jlink` errors during the build | Use a full JDK 17/21, such as Android Studio's bundled JDK, not a JRE. |
+| Build fails at once with an error like `25.0.4.1` | Gradle 8.14 can't run on Java 25 (newer Android Studio JDKs). `gradle/gradle-daemon-jvm.properties` asks for Java 21; or set *Settings → Build Tools → Gradle → Gradle JDK* to a JDK 21. |
 | No reminder notification | Tap **Turn on reminders** and allow notifications (Android 13+). |
 | *Nearest pickup* does nothing on the emulator | Set a location with `adb emu geo fix <lon> <lat>` first. |
 | No map, only the route picture, and no *Choose pickup on map* button | The phone/emulator reports OpenGL ES 2.0 (e.g. the API 26–30 emulators). MapLibre needs ES 3.0, so the app skips the map instead of crashing. The API 31+ emulators and most current phones report 3.0 or higher. |
@@ -349,14 +374,13 @@ See **[`VERIFICATION.md`](VERIFICATION.md)** for exactly what was run, on which 
 
 **Current limitations**
 - No accounts, payment or real dispatch: one demo student, demo drivers and schedule.
-- Vehicle movement in the QR demo is simulated. The student's own location is real.
+- There is no driver app, so the map shows the student's own live location (which is the vehicle's while riding), not a separate driver position.
 - The pickup alert only works while *Your Ride* is open (no background geofencing).
 - Tested on emulators for every supported Android version (8.0–17, API 26–37) and on a physical phone. Ride reminders and the pickup alert have not been checked on a physical phone yet.
 - The map itself keeps its light OpenStreetMap style in dark mode.
-- No custom app icon yet.
 
 **Next up**
-- [ ] App icon
+- [x] App icon
 - [ ] Check notifications (reminders, pickup alert) on a physical phone
 - [x] Test on a physical phone
 - [x] Dark theme (follows the phone's dark mode)

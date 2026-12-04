@@ -239,17 +239,9 @@ class RideFlowTest {
                     tapText(context.getString(R.string.demo_image))
                     await(details) { it.findViewById<TextView>(R.id.status).text == context.getString(status) }
                 }
-                await(details) { it.findViewById<View>(R.id.demoProgress).visibility == View.VISIBLE }
-                val deadline = SystemClock.elapsedRealtime() + 35_000L
-                var ended = false
-                while (!ended && SystemClock.elapsedRealtime() < deadline) {
-                    details.onActivity {
-                        val end = it.findViewById<View>(R.id.endRide)
-                        if (end.isEnabled) ended = end.performClick()
-                    }
-                    if (!ended) SystemClock.sleep(250)
-                }
-                assertTrue("The simulated vehicle should reach the destination", ended)
+                // In progress: no simulation, Complete ride is available straight away.
+                await(details) { it.findViewById<View>(R.id.endRide).let { end -> end.visibility == View.VISIBLE && end.isEnabled } }
+                details.onActivity { it.findViewById<View>(R.id.endRide).performClick() }
                 await(details) { it.findViewById<TextView>(R.id.status).text == context.getString(R.string.completed_ride) }
             }
             assertTrue(dao.bookingsIn(RideState.COMPLETED, DemoStudent.ID, ScheduleTime.now()).any { it.bookingId == id })
@@ -259,6 +251,118 @@ class RideFlowTest {
             dao.clearAllBookings() // This screen test runs in the isolated emulator app.
         }
     }
+
+    /** Your Ride → Start ride → Live ride (map, live location) → Complete ride → popup → Home; the ride is completed. */
+    @Test fun startRideOpensLiveRideAndCompleteReturnsHome() = runBlocking {
+        db.syncSeed(context)
+        val dao = db.dao()
+        dao.clearAllBookings()
+        // Allow location up front, so the live ride screen doesn't stop at the permission prompt.
+        for (permission in listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
+        val now = ScheduleTime.now()
+        assertEquals(com.campuslift.app.data.BookResult.SUCCESS, dao.bookRide(2, DemoStudent.ID, now.tomorrow, now))
+        val id = dao.confirmedBookingId(2, DemoStudent.ID, now.tomorrow)!!
+        val liveMonitor = instrumentation.addMonitor(LiveRideActivity::class.java.name, null, false)
+        val homeMonitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        try {
+            ActivityScenario.launch<RideDetailsActivity>(RideDetailsActivity.intent(context, id)).use { details ->
+                await(details) { it.findViewById<View>(R.id.startRide).visibility == View.VISIBLE }
+                details.onActivity {
+                    assertEquals(context.getString(R.string.start_ride), it.findViewById<TextView>(R.id.startRide).text.toString())
+                    it.findViewById<View>(R.id.startRide).performClick()
+                }
+                val live = liveMonitor.waitForActivityWithTimeout(15000) as LiveRideActivity?
+                assertNotNull("Start ride should open the live ride screen", live)
+                live!!
+                waitUntil("pickup and destination on the live map") { live.rideMap.stops.size == 2 }
+                // Live only: nothing is simulated, so no vehicle is drawn.
+                instrumentation.runOnMainSync { assertNull(live.rideMap.vehicle) }
+                assertEquals(2, dao.getBooking(id, DemoStudent.ID)!!.demoStage)
+                instrumentation.runOnMainSync { live.findViewById<View>(R.id.completeRide).performClick() }
+                val ride = dao.getBooking(id, DemoStudent.ID)!!
+                findText(context.getString(R.string.live_ride_completed_message, ride.destination, ride.pickup))
+                tapText(context.getString(R.string.back_home))
+                val home = homeMonitor.waitForActivityWithTimeout(15000)
+                assertNotNull("Closing the popup should return to Home", home)
+                waitUntil("live ride screen closed") { live.isFinishing || live.isDestroyed }
+                home?.finish()
+            }
+            val completed = dao.bookingsIn(RideState.COMPLETED, DemoStudent.ID, ScheduleTime.now())
+            assertTrue("The ride should be in Completed", completed.any { it.bookingId == id })
+        } finally {
+            instrumentation.removeMonitor(liveMonitor)
+            instrumentation.removeMonitor(homeMonitor)
+            dao.clearAllBookings()
+        }
+    }
+
+    /**
+     * Live location only: the phone reports a real position (through Android's test location provider)
+     * at the destination, and the ride completes by itself with the arrival popup, then returns Home.
+     */
+    @Test fun liveLocationAtTheDestinationCompletesTheRide() = runBlocking {
+        org.junit.Assume.assumeTrue("Test location providers need Android 12+", android.os.Build.VERSION.SDK_INT >= 31)
+        db.syncSeed(context)
+        val dao = db.dao()
+        dao.clearAllBookings()
+        for (permission in listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
+        val now = ScheduleTime.now()
+        assertEquals(com.campuslift.app.data.BookResult.SUCCESS, dao.bookRide(2, DemoStudent.ID, now.tomorrow, now))
+        val id = dao.confirmedBookingId(2, DemoStudent.ID, now.tomorrow)!!
+        val ride = dao.getBooking(id, DemoStudent.ID)!!
+        val destination = dao.getLocation(ride.destinationId)!!
+        val homeMonitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        shell("appops set com.android.shell android:mock_location allow")
+        for (provider in listOf("gps", "network")) {
+            shell("cmd location providers add-test-provider $provider")
+            shell("cmd location providers set-test-provider-enabled $provider true")
+        }
+        try {
+            ActivityScenario.launch<LiveRideActivity>(LiveRideActivity.intent(context, id)).use { live ->
+                await(live) { it.rideMap.stops.size == 2 }
+                // Start a little away from the destination, then "arrive".
+                setTestLocation(destination.latitude!! + 0.01, destination.longitude!!)
+                await(live) { it.lastFix != null }
+                live.onActivity { assertNull(it.rideMap.vehicle) }
+                // A real GPS keeps reporting; Android may drop a fix that comes within the 2 s update
+                // interval, so keep reporting the destination until the ride completes.
+                val deadline = SystemClock.elapsedRealtime() + 20_000L
+                while (dao.getBooking(id, DemoStudent.ID)!!.demoStage != 3 && SystemClock.elapsedRealtime() < deadline) {
+                    setTestLocation(destination.latitude!!, destination.longitude!!)
+                    SystemClock.sleep(1000)
+                }
+                await(live) { it.completionDialog?.isShowing == true }
+                live.onActivity {
+                    val popup = it.completionDialog!!
+                    assertEquals(context.getString(R.string.live_ride_arrived_message, ride.destination, ride.pickup),
+                        popup.findViewById<TextView>(android.R.id.message)!!.text.toString())
+                    assertTrue(popup.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick())
+                }
+                val home = homeMonitor.waitForActivityWithTimeout(15000)
+                assertNotNull("Closing the popup should return to Home", home)
+                home?.finish()
+            }
+            assertTrue(dao.bookingsIn(RideState.COMPLETED, DemoStudent.ID, ScheduleTime.now()).any { it.bookingId == id })
+        } finally {
+            for (provider in listOf("gps", "network")) shell("cmd location providers remove-test-provider $provider")
+            instrumentation.removeMonitor(homeMonitor)
+            dao.clearAllBookings()
+        }
+    }
+
+    private fun setTestLocation(latitude: Double, longitude: Double) {
+        for (provider in listOf("gps", "network")) {
+            shell("cmd location providers set-test-provider-location $provider --location $latitude,$longitude")
+        }
+    }
+
+    private fun shell(command: String): String =
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
 
     /** SUB as pickup, a searched place as destination, and [date] as the shift date. */
     private fun chooseTrip(activity: MainActivity, date: String) {

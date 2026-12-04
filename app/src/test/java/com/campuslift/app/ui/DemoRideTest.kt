@@ -19,10 +19,4 @@ class DemoRideTest {
         assertFalse(DemoRide.accepts(DemoRide.STUDENT_QR_TEXT, 12, 1, 2_000))        // not the driver step
         assertFalse(DemoRide.accepts("https://youtu.be/somethingElse", 12, 0, 2_000))
     }
-
-    @Test fun simulationStopsAtTheDestination() {
-        assertEquals(0.0, DemoRide.progress(1000, 0), 0.0)
-        assertEquals(0.5, DemoRide.progress(1000, 16000), 0.0)
-        assertEquals(1.0, DemoRide.progress(1000, 41000), 0.0)
-    }
 }

@@ -260,6 +260,13 @@ abstract class RideDao {
     """)
     abstract suspend fun advanceDemo(bookingId: Int, studentId: Int, expectedStage: Int, now: Long): Int
 
+    /** "Start ride" (live ride demo): puts a confirmed booking straight into "in progress", skipping the QR steps. */
+    @Query("""
+        UPDATE bookings SET demoStage = 2, demoStartedAt = :now
+        WHERE bookingId = :bookingId AND studentId = :studentId AND status = 'confirmed' AND demoStage < 2
+    """)
+    abstract suspend fun startRide(bookingId: Int, studentId: Int, now: Long): Int
+
     // ---------- My Rides and Ride Details ----------
     // Every booking the student ever made, newest first. Nothing is deleted on cancel or seed sync.
     @Query("""

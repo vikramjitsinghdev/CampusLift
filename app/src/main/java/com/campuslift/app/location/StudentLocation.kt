@@ -43,7 +43,8 @@ class StudentLocationSource(context: Context) {
     private val manager = appContext.getSystemService(LocationManager::class.java)
 
     @SuppressLint("MissingPermission")   // callers check LocationAccess.granted() first
-    fun updates(intervalMs: Long = 2_000L): Flow<GeoPoint> = callbackFlow {
+    /** [lastKnownMaxAgeMs]: how old a cached fix may be to show at once (0 = live fixes only). */
+    fun updates(intervalMs: Long = 2_000L, lastKnownMaxAgeMs: Long = 2 * 60_000L): Flow<GeoPoint> = callbackFlow {
         val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
             .filter { manager != null && it in manager.allProviders && manager.isProviderEnabled(it) }
         if (manager == null || providers.isEmpty()) {
@@ -52,7 +53,7 @@ class StudentLocationSource(context: Context) {
         }
         // A recent last-known fix shows the dot straight away while GPS warms up.
         providers.mapNotNull { manager.getLastKnownLocation(it) }
-            .filter { System.currentTimeMillis() - it.time < 2 * 60_000L }
+            .filter { System.currentTimeMillis() - it.time < lastKnownMaxAgeMs }
             .maxByOrNull { it.time }
             ?.let { trySend(GeoPoint(it.latitude, it.longitude)) }
         val listener = LocationListenerCompat { trySend(GeoPoint(it.latitude, it.longitude)) }

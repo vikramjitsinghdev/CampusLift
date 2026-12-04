@@ -76,9 +76,7 @@ class RideDetailsActivity : AppCompatActivity() {
     private var booking: MyBookingItem? = null
     private var lastShownState: RideState? = null
     private var lastShownToday: String? = null
-    private var routePoints = emptyList<GeoPoint>()
     private var demoPoints = emptyList<GeoPoint>()
-    private var vehicleShown = false
     /** Which supplied route screenshot fits this booking; null when the drop-off was searched. */
     private var previewDestinationId: Int? = null
     /** Interactive route map. Internal so tests can check what is drawn without waiting for tiles. */
@@ -128,6 +126,7 @@ class RideDetailsActivity : AppCompatActivity() {
         binding.showCode.setOnClickListener { showCode() }
         binding.scanCode.setOnClickListener { chooseScanner() }
         binding.endRide.setOnClickListener { advanceDemo(2) }
+        binding.startRide.setOnClickListener { startRide() }
         binding.reminderAction.setOnClickListener { onReminderAction() }
         binding.trackMe.setOnClickListener {
             when {
@@ -157,7 +156,7 @@ class RideDetailsActivity : AppCompatActivity() {
                 while (true) {
                     refreshStateIfClockChanged()
                     updateTracking()
-                    delay(if (booking?.demoStage == 2) 500L else 1000L)
+                    delay(1000L)
                 }
             }
         }
@@ -237,6 +236,10 @@ class RideDetailsActivity : AppCompatActivity() {
         binding.cancelRide.visibility = if (canCancel) View.VISIBLE else View.GONE
         binding.showCode.visibility = if (canCheckIn) View.VISIBLE else View.GONE
         binding.scanCode.visibility = if (canCheckIn) View.VISIBLE else View.GONE
+        // Start ride opens the live ride screen; once started, the same button reopens it.
+        binding.startRide.visibility =
+            if (state == RideState.ACTIVE && (item.demoStage == 2 || !item.scheduleUnavailable)) View.VISIBLE else View.GONE
+        binding.startRide.setText(if (item.demoStage == 2) R.string.open_live_ride else R.string.start_ride)
         binding.showCode.setText(if (item.demoStage == 0) R.string.demo_student_code else R.string.demo_driver_code)
         binding.scanCode.setText(if (item.demoStage == 0) R.string.demo_scan_student else R.string.demo_scan_driver)
         if (!routeLoaded && !routeLoading) showRoute(item)   // ask once until it succeeds or user retries
@@ -307,7 +310,7 @@ class RideDetailsActivity : AppCompatActivity() {
         binding.trackMe.setText(R.string.track_me)
         binding.locationStatus.visibility = View.GONE
         // Without a live driving route the map was only shown for tracking: go back to the preview.
-        if (!routeLoaded && !vehicleShown) booking?.let { fallback(it) }
+        if (!routeLoaded) booking?.let { fallback(it) }
     }
 
     private fun showMapForTracking(item: MyBookingItem) {
@@ -446,7 +449,9 @@ class RideDetailsActivity : AppCompatActivity() {
             try {
                 val dao = db.dao()
                 if (dao.advanceDemo(bookingId, DemoStudent.ID, stage, System.currentTimeMillis()) > 0) {
-                    show(dao.getBooking(bookingId, DemoStudent.ID))
+                    val updated = dao.getBooking(bookingId, DemoStudent.ID)
+                    if (stage == 2 && updated != null) RideReminders.notifyCompleted(applicationContext, updated)
+                    show(updated)
                 } else if (stage < 2) badCode()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
@@ -455,49 +460,42 @@ class RideDetailsActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateTracking() {
-        val item = booking
-        val started = item?.demoStartedAt?.takeIf { item.demoStage == 2 }
-        val visibility = if (started != null) View.VISIBLE else View.GONE
-        binding.demoTracking.visibility = visibility
-        binding.demoProgress.visibility = visibility
-        binding.endRide.visibility = visibility
-        if (started == null) {
-            if (vehicleShown) {
-                routeMap.setVehicle(null)
-                if (routePoints.isEmpty() && item != null) fallback(item)
-            }
-            vehicleShown = false
+    /** Starts the ride (skipping the QR steps) and opens the live ride screen. */
+    private fun startRide() {
+        val item = booking ?: return
+        if (busy) return
+        if (item.demoStage == 2) {
+            startActivity(LiveRideActivity.intent(this, bookingId))
             return
         }
-        val progress = DemoRide.progress(started, System.currentTimeMillis())
-        val percent = (progress * 100).toInt()
-        binding.demoProgress.progress = percent
-        binding.endRide.isEnabled = progress == 1.0
-        binding.demoTracking.text = if (progress == 1.0) getString(R.string.demo_arrived)
-            else getString(R.string.demo_tracking, percent)
-        val points = routePoints.ifEmpty { demoPoints }
-        if (points.size < 2) return
-        val index = progress * points.lastIndex
-        val start = index.toInt().coerceAtMost(points.lastIndex - 1)
-        val a = points[start]
-        val b = points[start + 1]
-        val part = index - start
-        if (!vehicleShown) {
-            if (routePoints.isEmpty()) {
-                // No live route: show a straight line between the two stops for the simulation.
-                if (routeMap.available) {
-                    binding.routeInfo.setText(R.string.demo_direct_path)
-                    binding.routePreview.visibility = View.GONE
-                    routeMap.setVisible(true)
-                    binding.attribution.visibility = View.VISIBLE
+        setBusy(true)
+        lifecycleScope.launch {
+            try {
+                val dao = db.dao()
+                if (dao.startRide(bookingId, DemoStudent.ID, System.currentTimeMillis()) > 0) {
+                    if (trackingWanted) stopTracking()
+                    show(dao.getBooking(bookingId, DemoStudent.ID))
+                    startActivity(LiveRideActivity.intent(this@RideDetailsActivity, bookingId))
+                } else {
+                    show(dao.getBooking(bookingId, DemoStudent.ID))
+                    Toast.makeText(this@RideDetailsActivity, R.string.operation_error, Toast.LENGTH_LONG).show()
                 }
-                routeMap.show(points, stopsFor(item, points))
-            }
-            vehicleShown = true
+            } catch (e: CancellationException) { throw e
+            } catch (_: Exception) {
+                Toast.makeText(this@RideDetailsActivity, R.string.operation_error, Toast.LENGTH_LONG).show()
+            } finally { setBusy(false) }
         }
-        routeMap.setVehicle(GeoPoint(a.latitude + (b.latitude - a.latitude) * part,
-            a.longitude + (b.longitude - a.longitude) * part))
+    }
+
+    /**
+     * In progress (stage 2): nothing is simulated here. The ride is tracked with the phone's real
+     * location on the Live ride screen; Complete ride is offered here too.
+     */
+    private fun updateTracking() {
+        val visibility = if (booking?.demoStage == 2) View.VISIBLE else View.GONE
+        binding.demoTracking.visibility = visibility
+        binding.endRide.visibility = visibility
+        if (visibility == View.VISIBLE) binding.demoTracking.setText(R.string.ride_in_progress_note)
     }
 
     /** The place the student searched for, if this booking has one (bookings since version 5). */
@@ -558,9 +556,6 @@ class RideDetailsActivity : AppCompatActivity() {
                     binding.routeInfo.text = getString(R.string.route_summary, item.pickup, item.destination,
                         route.distanceMeters / 1000, ceil(route.durationSeconds / 60).toInt())
                     val points = route.points
-                    routePoints = points
-                    vehicleShown = false
-                    routeMap.setVehicle(null)
                     if (routeMap.available) {
                         binding.routePreview.visibility = View.GONE
                         routeMap.setVisible(true)
@@ -595,10 +590,6 @@ class RideDetailsActivity : AppCompatActivity() {
     }
 
     private fun fallback(item: MyBookingItem, error: RouteError? = null) {
-        if (booking?.demoStage == 2 && demoPoints.size == 2) {
-            updateTracking()
-            return
-        }
         routeMap.setVisible(false)
         binding.attribution.visibility = View.GONE
         val image = showPreviewImage(item)
@@ -664,6 +655,7 @@ class RideDetailsActivity : AppCompatActivity() {
         busy = value
         binding.progress.visibility = if (value) View.VISIBLE else View.GONE
         binding.cancelRide.isEnabled = !value
+        binding.startRide.isEnabled = !value
     }
 
     companion object {
