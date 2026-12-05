@@ -244,7 +244,7 @@ class LiveRideActivity : AppCompatActivity() {
         if (completedShown || completing) return
         lastFix = point
         rideMap.setStudent(point)
-        binding.recenter.visibility = View.VISIBLE
+        if (rideMap.available) binding.recenter.visibility = View.VISIBLE   // nothing to re-center without a map
         val destination = destinationPoint ?: return
         if (!framedOnFix) {
             framedOnFix = true

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live ride in landscape: ride status and Complete ride on the left, the live map on the right. Same ids as the portrait layout. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/background">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" />
+    <!-- Last child, match_parent: fills the space under the toolbar without a nested weight. -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:baselineAligned="false">
+        <ScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+                android:paddingHorizontal="16dp" android:paddingBottom="12dp">
+                <TextView android:id="@+id/trip" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textSize="18sp" android:textStyle="bold" android:textColor="@color/ink" />
+                <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textSize="16sp" android:textColor="@color/campus_red" android:paddingTop="4dp" android:accessibilityLiveRegion="polite" />
+                <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/rideProgress"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:max="100" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/locationAction" style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:text="@string/live_ride_location_action" android:visibility="gone" />
+                <TextView android:id="@+id/routeNote" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:paddingTop="4dp" android:text="@string/live_ride_straight_line" android:visibility="gone" />
+                <TextView android:id="@+id/attribution" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:paddingTop="8dp" android:text="@string/map_attribution" android:visibility="gone" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/completeRide" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="12dp" android:enabled="false" android:text="@string/complete_ride" />
+            </LinearLayout>
+        </ScrollView>
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3">
+            <org.maplibre.android.maps.MapView android:id="@+id/map" app:maplibre_renderTextureMode="true"
+                android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"
+                android:contentDescription="@string/live_ride_map" />
+            <TextView android:id="@+id/noMap" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:gravity="center" android:padding="24dp" android:text="@string/live_ride_no_map" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/recenter" style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_margin="12dp"
+                android:text="@string/live_ride_recenter" android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

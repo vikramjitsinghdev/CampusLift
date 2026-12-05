@@ -56,6 +56,23 @@ class RideFlowTest {
         }
     }
 
+    /**
+     * Every test starts in portrait. A test that turns the screen to landscape can leave the display
+     * still rotating back when the next test opens its screen; on Android 8 that recreated the screen
+     * and closed the next test's popup. Holding portrait (apps can still ask for landscape) avoids it.
+     */
+    @org.junit.Before fun startInPortrait() {
+        instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0)
+        val display = (context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        while (display.rotation != android.view.Surface.ROTATION_0 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
+        instrumentation.waitForIdleSync()
+    }
+
+    @org.junit.After fun releaseRotation() {
+        instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+    }
+
     @Test fun planMyRideConfirmSeeYourRideCancelAndFindItInHistory() = runBlocking {
         db.syncSeed(context)
         db.dao().clearAllBookings()
@@ -231,8 +248,7 @@ class RideFlowTest {
                         R.string.demo_in_progress to R.string.demo_qr_help)) {
                     details.onActivity { it.findViewById<View>(R.id.showCode).performClick() }
                     findText(context.getString(help))
-                    instrumentation.waitForIdleSync()
-                    val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    val screenshot = screenshotWithQr()
                     image.outputStream().use { assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                     tapText(context.getString(android.R.string.ok))
                     details.onActivity { it.findViewById<View>(R.id.scanCode).performClick() }
@@ -259,7 +275,7 @@ class RideFlowTest {
         dao.clearAllBookings()
         // Allow location up front, so the live ride screen doesn't stop at the permission prompt.
         for (permission in listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) {
-            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+            shell("pm grant ${context.packageName} $permission")   // works on every API level (26+)
         }
         val now = ScheduleTime.now()
         assertEquals(com.campuslift.app.data.BookResult.SUCCESS, dao.bookRide(2, DemoStudent.ID, now.tomorrow, now))
@@ -280,13 +296,32 @@ class RideFlowTest {
                 // Live only: nothing is simulated, so no vehicle is drawn.
                 instrumentation.runOnMainSync { assertNull(live.rideMap.vehicle) }
                 assertEquals(2, dao.getBooking(id, DemoStudent.ID)!!.demoStage)
-                instrumentation.runOnMainSync { live.findViewById<View>(R.id.completeRide).performClick() }
+                // Landscape layout: map beside the status; the ride stays in progress after rotating and completes there.
+                instrumentation.runOnMainSync { live.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                var rotated: LiveRideActivity? = null
+                waitUntil("landscape live ride") {
+                    // Rotating replaces the screen with a new instance: find the one now on screen.
+                    rotated = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                        .filterIsInstance<LiveRideActivity>().firstOrNull()
+                    rotated.let { it != null && it !== live &&
+                        it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                        it.findViewById<View>(R.id.completeRide).isEnabled && it.rideMap.stops.size == 2 }
+                }
+                val landscape = rotated!!
+                assertEquals(2, dao.getBooking(id, DemoStudent.ID)!!.demoStage)
+                instrumentation.runOnMainSync { landscape.findViewById<View>(R.id.completeRide).performClick() }
                 val ride = dao.getBooking(id, DemoStudent.ID)!!
-                findText(context.getString(R.string.live_ride_completed_message, ride.destination, ride.pickup))
-                tapText(context.getString(R.string.back_home))
+                waitUntil("ride completed popup") { landscape.completionDialog?.isShowing == true }
+                instrumentation.runOnMainSync {
+                    val popup = landscape.completionDialog!!
+                    assertEquals(context.getString(R.string.live_ride_completed_message, ride.destination, ride.pickup),
+                        popup.findViewById<TextView>(android.R.id.message)!!.text.toString())
+                    assertTrue(popup.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick())
+                }
                 val home = homeMonitor.waitForActivityWithTimeout(15000)
                 assertNotNull("Closing the popup should return to Home", home)
-                waitUntil("live ride screen closed") { live.isFinishing || live.isDestroyed }
+                waitUntil("live ride screen closed") { landscape.isFinishing || landscape.isDestroyed }
                 home?.finish()
             }
             val completed = dao.bookingsIn(RideState.COMPLETED, DemoStudent.ID, ScheduleTime.now())
@@ -308,7 +343,7 @@ class RideFlowTest {
         val dao = db.dao()
         dao.clearAllBookings()
         for (permission in listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) {
-            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+            shell("pm grant ${context.packageName} $permission")   // works on every API level (26+)
         }
         val now = ScheduleTime.now()
         assertEquals(com.campuslift.app.data.BookResult.SUCCESS, dao.bookRide(2, DemoStudent.ID, now.tomorrow, now))
@@ -393,10 +428,13 @@ class RideFlowTest {
      */
     private fun findText(text: String): android.view.accessibility.AccessibilityNodeInfo {
         val automation = instrumentation.uiAutomation
-        automation.serviceInfo = automation.serviceInfo.apply {
-            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        // Ask for every window once: re-applying this on each search can briefly empty the window list.
+        if (automation.serviceInfo.flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS == 0) {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
         }
-        val deadline = SystemClock.elapsedRealtime() + 5000
+        val deadline = SystemClock.elapsedRealtime() + 10000
         var roots: List<android.view.accessibility.AccessibilityNodeInfo>
         do {
             roots = listOfNotNull(automation.rootInActiveWindow) + automation.windows.mapNotNull { it.root }
@@ -411,6 +449,29 @@ class RideFlowTest {
         val seen = roots.map { "${it.packageName}: ${it.className}" }.distinct()
         error("Could not find $text. Windows on screen: $seen")
     }
+
+    /**
+     * Takes the screenshot the "driver" scans, once the QR in the popup has actually been drawn.
+     * On slow software-rendered emulators (Android 8) the popup can be on screen a frame before its picture.
+     */
+    private fun screenshotWithQr(): Bitmap {
+        val deadline = SystemClock.elapsedRealtime() + 8000
+        while (true) {
+            instrumentation.waitForIdleSync()
+            val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            if (containsQr(shot) || SystemClock.elapsedRealtime() > deadline) return shot
+            SystemClock.sleep(300)
+        }
+    }
+
+    private fun containsQr(shot: Bitmap): Boolean = try {
+        val bitmap = shot.copy(Bitmap.Config.ARGB_8888, false)
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(
+            com.google.zxing.RGBLuminanceSource(bitmap.width, bitmap.height, pixels))))
+        true
+    } catch (_: Exception) { false }
 
     private fun tapText(text: String) {
         val node = findText(text)

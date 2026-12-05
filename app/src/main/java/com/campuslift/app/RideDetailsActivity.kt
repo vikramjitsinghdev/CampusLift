@@ -34,6 +34,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.DecodeHintType
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
@@ -422,9 +424,21 @@ class RideDetailsActivity : AppCompatActivity() {
             val pixels = IntArray(it.width * it.height)
             it.getPixels(pixels, 0, it.width, 0, 0, it.width, it.height)
             val source = RGBLuminanceSource(it.width, it.height, pixels)
-            QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+            decodeQr(source)
         }
     } catch (_: Exception) { null }
+
+    /**
+     * Reads a QR code from a photo or screenshot. Tries the usual binarizer, then a global one that
+     * copes better with flat screenshots and uneven light, both with TRY_HARDER.
+     */
+    private fun decodeQr(source: RGBLuminanceSource): String? {
+        val hints = mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE))
+        for (bitmap in listOf(BinaryBitmap(HybridBinarizer(source)), BinaryBitmap(GlobalHistogramBinarizer(source)))) {
+            try { return QRCodeReader().decode(bitmap, hints).text } catch (_: Exception) { }
+        }
+        return null
+    }
 
     private fun verifyCode(code: String) {
         lifecycleScope.launch {

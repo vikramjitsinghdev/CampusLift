@@ -3,7 +3,7 @@
     <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" />
     <!-- One tab per kind of ride: Active, Completed, Cancelled. -->
     <com.google.android.material.tabs.TabLayout android:id="@+id/tabs" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:background="@color/background" app:tabIndicatorColor="@color/campus_red" app:tabSelectedTextColor="@color/campus_red" app:tabTextColor="@color/ink" app:tabMode="fixed" />
+        android:background="@color/background" app:tabIndicatorColor="@color/campus_red" app:tabSelectedTextColor="@color/campus_red" app:tabTextColor="@color/ink" app:tabMode="fixed" app:tabGravity="fill" app:tabMaxWidth="0dp" />
     <ProgressBar android:id="@+id/progress" android:layout_width="32dp" android:layout_height="32dp" android:layout_gravity="center_horizontal" android:layout_marginTop="12dp" />
     <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:padding="24dp" android:accessibilityLiveRegion="polite" />
     <com.google.android.material.button.MaterialButton android:id="@+id/retry" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="24dp" android:text="@string/retry" android:visibility="gone" />
