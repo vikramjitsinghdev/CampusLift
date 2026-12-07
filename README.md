@@ -53,13 +53,15 @@ It is a **prototype**. Rides, drivers and vehicles are demo data stored on the p
 
 ## 📸 Screenshots
 
-| Home | Destination search | Available times |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/home.png" width="230" alt="Home screen"> | <img src="docs/screenshots/destination-search.png" width="230" alt="Destination search suggestions"> | <img src="docs/screenshots/available-times.png" width="230" alt="Available times with ride info and route map"> |
-| **Your Ride** | **Track me to pickup** | **Safety & Help** |
-| <img src="docs/screenshots/your-ride.png" width="230" alt="Ride confirmed screen"> | <img src="docs/screenshots/track-me-to-pickup.png" width="230" alt="Live walking route to the pickup"> | <img src="docs/screenshots/safety-help.png" width="230" alt="Safety tips and 911 emergency buttons"> |
+| Home | Choose pickup on map | Destination search | Available times |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" width="200" alt="Home screen with pickup, destination, date and time"> | <img src="docs/screenshots/pickup-map.png" width="200" alt="Map with tappable pickup pins and your location"> | <img src="docs/screenshots/destination-search.png" width="200" alt="Destination search suggestions"> | <img src="docs/screenshots/available-times.png" width="200" alt="Ride card, ride info and road route"> |
+| **Your Ride** | **Track me to pickup** | **QR check-in** | **Live ride** |
+| <img src="docs/screenshots/your-ride.png" width="200" alt="Ride confirmed with driver, vehicle and Start ride"> | <img src="docs/screenshots/track-me-to-pickup.png" width="200" alt="Live walking route to the pickup"> | <img src="docs/screenshots/qr-check-in.png" width="200" alt="Student check-in QR code"> | <img src="docs/screenshots/live-ride.png" width="200" alt="Live ride map with live location and Complete ride"> |
+| **Ride completed** | **My Rides** | **Safety & Help** |   |
+| <img src="docs/screenshots/ride-completed.png" width="200" alt="Ride completed popup and notification"> | <img src="docs/screenshots/my-rides.png" width="200" alt="My Rides history tabs"> | <img src="docs/screenshots/safety-help.png" width="200" alt="Safety tips and 911 buttons"> |   |
 
-<sub>Screenshots taken on the API 37 Android emulator, November 2026.</sub>
+<sub>Screenshots taken on the Android 17 (API 37) emulator, December 2026.</sub>
 
 ---
 
@@ -120,9 +122,10 @@ flowchart LR
     A[Home<br/>pickup, destination,<br/>date, time] -->|Plan my ride| B[Available times<br/>ride cards, info, map]
     B -->|Confirm ride| C[Your Ride<br/>reminders, tracking,<br/>QR check-in]
     C -->|QR scans| D[Ride in progress]
+    D -->|Open live ride| L
     C -->|Start ride| L[Live ride<br/>map, live location]
     L -->|Arrived or Complete ride| E
-    D -->|End demo ride| E[Completed]
+    D -->|Complete ride| E[Completed]
     C -->|Cancel ride| F[Cancelled]
     A -->|My Rides| G[History tabs]
     A -->|Safety & Help| H[Tips + 911 dial pad / Messages buttons]
@@ -290,7 +293,7 @@ Cancelling is also a transaction, allowed until 30 minutes after departure.
 
 **Searched destinations.** Any departure from the chosen pickup can take the student to a searched place. The booking keeps the ride's own scheduled destination for the seat and duplicate rules, and stores the searched drop-off separately (name, latitude, longitude). *Your Ride* routes to that drop-off.
 
-**Ride states.** Cancelled bookings are kept. A booking becomes *Completed* about 30 minutes after departure. A ride with a started QR demo stays *Active* until **End demo ride** is tapped.
+**Ride states.** Cancelled bookings are kept. A booking becomes *Completed* about 30 minutes after departure. A ride that is in progress (after the QR check-in or **Start ride**) stays *Active* until it is completed: on arrival, or with **Complete ride** on *Live ride* or *Your Ride*.
 
 **Seed updates keep history.** The app stores a hash of the three JSON files. When they change, the schedule updates on the next launch without deleting any bookings:
 - bookings keep a snapshot of their trip details,
@@ -390,7 +393,7 @@ Results of the run on every Android version are kept locally in `.verification/a
 - [x] Dark theme (follows the phone's dark mode)
 - [x] French (Canada) translation, and times in the phone's 12/24-hour format
 - [ ] Background geofencing (would need background-location permission and a foreground service)
-- [ ] Final submission package: APK, source ZIP without `local.properties`, report PDF
+- [x] Final submission package: APK, source ZIP without `local.properties`, report PDF
 
 ---
 
