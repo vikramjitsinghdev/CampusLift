@@ -18,6 +18,8 @@ object GeoMath {
     const val ARRIVED_METERS = 60.0
     /** Beyond this, walking directions are not useful (and a phone far from campus is ignored). */
     const val WALKABLE_METERS = 10_000.0
+    /** A searched place this close to a pickup is the pickup itself (for example "Head Hall" from search). */
+    const val SAME_PLACE_METERS = 150.0
 
     /** Straight-line (great-circle) distance in metres. */
     fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
@@ -26,6 +28,15 @@ object GeoMath {
         val h = sin(dLat / 2).pow(2) +
             cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)
         return 2 * EARTH_RADIUS_M * asin(sqrt(h.coerceIn(0.0, 1.0)))
+    }
+
+    /** True when both places are known and within [SAME_PLACE_METERS] of each other. */
+    fun samePlace(a: Location?, b: Location?): Boolean {
+        val aLat = a?.latitude ?: return false
+        val aLon = a.longitude ?: return false
+        val bLat = b?.latitude ?: return false
+        val bLon = b.longitude ?: return false
+        return distanceMeters(GeoPoint(aLat, aLon), GeoPoint(bLat, bLon)) <= SAME_PLACE_METERS
     }
 
     /** Minutes on foot, never less than 1. */

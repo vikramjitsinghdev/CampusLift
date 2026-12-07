@@ -11,7 +11,7 @@
   <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-26-blue">
   <img alt="Room" src="https://img.shields.io/badge/database-Room%20v5-orange">
   <img alt="Maps" src="https://img.shields.io/badge/maps-MapLibre%20%2B%20OpenStreetMap-2E7D32">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-29%20unit%20%7C%2031%20emulator-success">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-30%20unit%20%7C%2031%20emulator-success">
 </p>
 
 ---
@@ -66,7 +66,8 @@ It is a **prototype**. Rides, drivers and vehicles are demo data stored on the p
 ## ✨ Features
 
 ### 🗓️ Plan your ride
-- **Pickup** dropdown with three campus pickups: SUB, J. Currie Center and College Hill Road.
+- **Pickup** dropdown with four campus pickups: Student Union Building (SUB), Head Hall, J. Currie Center and College Hill Road.
+- Head Hall is both a pickup and a destination. If the destination is the pickup itself (also a searched place within 150 m of it), the app says *"That's your pickup"* and won't plan the ride.
 - **Choose pickup on map:** an interactive map with tappable pickup pins. Your own position appears as a green dot, with each pin's distance from you.
 - **Nearest pickup to me:** finds your location once, selects the closest pickup, and shows the distance and walking time.
 - **Destination search bar:** type any place in Fredericton, such as a restaurant, a library or an address. Campus places are suggested first, then live results from OpenRouteService's Pelias autocomplete (within 15 km of UNB).
@@ -300,7 +301,7 @@ Cancelling is also a transaction, allowed until 30 minutes after departure.
 
 **One demo student.** There are no accounts: every booking belongs to `DemoStudent.ID` in `data/Entities.kt`.
 
-**Offline behaviour.** Without a key or network, booking still works. Maps fall back to the bundled route screenshots, and destination search suggests campus places only.
+**Offline behaviour.** Without a key or network, booking still works. Maps fall back to the bundled route screenshots for the nine original pairs; the two Head Hall pairs have no bundled screenshot, so they show a short message with **Retry route** until the network is back. Destination search suggests campus places only.
 
 ---
 
@@ -311,12 +312,13 @@ Cancelling is also a transaction, allowed until 30 minutes after departure.
 | 4 | Student Union Building (SUB) | Pickup | 45.94521 | -66.64149 | way 35143149 |
 | 3 | J. Currie Center | Pickup | 45.94645 | -66.63803 | node 12716943425 |
 | 1 | College Hill Road | Pickup | 45.93999 | -66.64728 | way 396583238 (a point on the road) |
-| 2 | Head Hall | Destination | 45.94964 | -66.64195 | way 111404729 |
+| 2 | Head Hall | Pickup and destination | 45.94964 | -66.64195 | way 111404729 |
 | 6 | Regent Mall | Destination | 45.93531 | -66.66455 | way 35061852 |
 | 5 | Downtown (Kings Place) | Destination | 45.96138 | -66.64326 | way 34964188 |
 
 - The main building of each place is the accepted pickup or drop-off spot (team decision, 2026-11-16).
-- `rides.json` has **32 departures** across all nine pickup/destination pairs, including two after midnight.
+- `rides.json` has **40 departures** across all eleven pickup/destination pairs (the nine original pairs plus Head Hall → Downtown and Head Hall → Regent Mall), including two after midnight.
+- Each driver has at most one departure at any time, so the driver rule never blocks a ride on its own.
 - `drivers.json` has **10 demo drivers**, each with a vehicle colour and model, a demo plate and a phone number.
 - The six scheduled places are still offered as campus suggestions in the search bar.
 
@@ -326,10 +328,12 @@ Cancelling is also a transaction, allowed until 30 minutes after departure.
 
 | Suite | Count | What it covers |
 | --- | :---: | --- |
-| **JVM unit tests** (`testDebugUnitTest`) | 29 | `ScheduleTimeTest`, `ServiceShiftTest`, `RouteModelsTest`, `RoutePreviewsTest`, `DemoRideTest`, `ReminderTimingTest` (reminder times, overnight rides, phone timezone), `GeoMathTest` (distances, nearest pickup, walking minutes), `PlaceSearchTest` (Pelias results, bad entries, duplicates) |
+| **JVM unit tests** (`testDebugUnitTest`) | 30 | `ScheduleTimeTest`, `ServiceShiftTest`, `RouteModelsTest`, `RoutePreviewsTest`, `DemoRideTest`, `ReminderTimingTest` (reminder times, overnight rides, phone timezone), `GeoMathTest` (distances, nearest pickup, walking minutes, destination at the pickup), `PlaceSearchTest` (Pelias results, bad entries, duplicates) |
 | **Emulator tests** (`connectedDebugAndroidTest`) | 31 | `DatabaseTest` (seed, times per date, booking rules, same-time conflicts, searched drop-off, cancellation cutoff, history, concurrency, seed refresh), `MigrationTest` (v1→v5, v3 + seed sync, v4→v5), `MainViewModelTest` (date races, error messages), `RideDetailsRouteTest` (route retry, missing-key fallback, no-map phones), `RideFlowTest` (full flows below, including Live ride in landscape) |
 | **Lint** (`lintDebug`) | — | 0 errors |
-| **Every Android version** (API 26–37) | 12 emulators | All 31 emulator tests (re-run on every version on 2026-12-04 after Live ride was added; on 8.0/8.1 the QR check-in test needed one retry for a slow popup), a real tap-through of Call 911 / Text 911, battery checks (Doze, App Standby, 4% battery with Battery Saver, wake locks, jobs, background location), frame timing, and a 1,500-event monkey stress test. Scripts and results: `.verification/api-matrix/` |
+| **Every Android version** (API 26–37) | 12 emulators | All 31 emulator tests (last full run on every version: 2026-12-07, with four pickups), a real tap-through of Call 911 / Text 911, battery checks (Doze, App Standby, 4% battery with Battery Saver, wake locks, jobs, background location), frame timing, and a 1,500-event monkey stress test. Scripts and results: `.verification/api-matrix/` |
+
+Full results, the manual test cases and the course requirement checklist are in [`TESTING_LOG.md`](TESTING_LOG.md).
 
 `RideFlowTest` drives the real UI:
 - Plan my ride → Available times → Confirm → Your Ride → cancel (Keep ride, then Yes, cancel ride and the confirmation popup) → found in My Rides,
@@ -364,7 +368,7 @@ Results of the run on every Android version are kept locally in `.verification/a
 | --- | --- | --- |
 | Firebase | Room (local database) | Course local-storage requirement |
 | Google Maps | MapLibre + OpenStreetMap | No Google key or billing. Replaced osmdroid (archived upstream) on 2026-11-24 |
-| Pickups: SUB, Sir James Dunn Hall, Head Hall/IUC | SUB, J. Currie Center, College Hill Road | Matches the team's nine route screenshots |
+| Pickups: SUB, Sir James Dunn Hall, Head Hall/IUC | SUB, Head Hall, J. Currie Center, College Hill Road | The team's nine route screenshots, plus Head Hall added as a fourth pickup on 2026-12-07 |
 | Typed destination | Destination search bar (Pelias autocomplete) | Added 2026-11-27, replacing a fixed dropdown |
 | Geofencing | Foreground tracking + in-app pickup alert | Background location needs extra permissions and a foreground service |
 

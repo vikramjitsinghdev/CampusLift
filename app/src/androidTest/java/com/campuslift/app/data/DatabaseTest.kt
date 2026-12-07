@@ -69,7 +69,7 @@ class DatabaseTest {
     @Test fun seedSearchDuplicateCancellationAndRebook() = runBlocking {
         val dao = db.dao()
         assertEquals(6, dao.locationCount())
-        assertEquals(32, dao.getAllRides().size)
+        assertEquals(40, dao.getAllRides().size)
         assertEquals(10, dao.getAllRides().map { it.driverId }.distinct().size)
         val found = dao.availableRides(4, 6, today, afternoon)
         assertEquals(listOf(2, 12), found.map { it.rideId })
@@ -287,11 +287,12 @@ class DatabaseTest {
         val dao = db.dao()
         val pickups = dao.getPickups()
         val destinations = dao.getDestinations()
-        assertEquals(setOf(1, 3, 4), pickups.map { it.locationId }.toSet())
+        // Four pickups: College Hill Road, Head Hall, J. Currie Center, SUB. Head Hall is also a destination.
+        assertEquals(setOf(1, 2, 3, 4), pickups.map { it.locationId }.toSet())
         assertEquals(setOf(2, 5, 6), destinations.map { it.locationId }.toSet())
         (pickups + destinations).forEach { assertTrue(it.latitude != null && it.longitude != null) }
-        pickups.forEach { p -> destinations.forEach { d ->
-            assertTrue(dao.availableRides(p.locationId, d.locationId, today, afternoon).isNotEmpty())
+        pickups.forEach { p -> destinations.filter { it.locationId != p.locationId }.forEach { d ->
+            assertTrue("${p.name} to ${d.name}", dao.availableRides(p.locationId, d.locationId, today, afternoon).isNotEmpty())
         } }
     }
 

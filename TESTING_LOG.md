@@ -68,11 +68,11 @@ Sources for the requirements: *Project Overview*, *Final App Submission*, *Solut
 
 | Testing type | Status | Notes |
 |---|---|---|
-| Local unit tests (JVM, `src/test`) | Met | 29 tests |
+| Local unit tests (JVM, `src/test`) | Met | 30 tests |
 | Instrumented tests (`src/androidTest`) | Met | 31 tests |
 | Integration tests | Met | Database, migration, ViewModel and route-loading tests |
 | End-to-end tests | Met | 6 full user-flow tests |
-| Test pyramid (≈70% unit / 20% integration / 10% E2E) | **Not met** | 29 unit / 25 integration / 6 E2E (≈48% / 42% / 10%) |
+| Test pyramid (≈70% unit / 20% integration / 10% E2E) | **Not met** | 30 unit / 25 integration / 6 E2E (≈49% / 41% / 10%) |
 | Given–When–Then structure | Partly | Tests are named by behaviour; not written in Given–When–Then form |
 | Mocks / dependency injection for tests | Met | Route fetcher, clock and map support are swappable in tests |
 | Usability testing with real users on real devices | **Not done** | Usability criteria from the lecture checked without real users: interface, ease of use, response times (sections 5 and 6) |
@@ -94,7 +94,7 @@ Sources for the requirements: *Project Overview*, *Final App Submission*, *Solut
 
 ---
 
-## 3. Results on every Android version (final run, 2026-12-04/05)
+## 3. Results on every Android version (final run, 2026-12-07, with four pickups)
 
 | API | Android | OpenGL ES | Map shown | Emulator tests | App crashes | Call/Text 911 | Doze | Standby (rare) | 4% battery | Background wake locks | Stress test (1,500 events) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -103,7 +103,7 @@ Sources for the requirements: *Project Overview*, *Final App Submission*, *Solut
 | 28 | 9 | 2.0 | No | 31/31 (1 skipped*) | 0 | Pass** | Pass | Pass | Pass | 0 | Pass |
 | 29 | 10 | 2.0 | No | 31/31 (1 skipped*) | 0 | Pass | Pass | Pass | Pass | 0 | Pass |
 | 30 | 11 | 2.0 | No | 31/31 (1 skipped*) | 0 | Pass | Pass | Pass | Pass | 0 | Pass*** |
-| 31 | 12 | 3.0 | Yes | 31/31 | 0 | Pass | Pass | Pass | Pass | 0 | Pass |
+| 31 | 12 | 3.0 | Yes | 31/31**** | 0 | Pass | Pass | Pass | Pass | 0 | Pass |
 | 32 | 12L | 3.0 | Yes | 31/31 | 0 | Pass | Pass | Pass | Pass | 0 | Pass |
 | 33 | 13 | 3.0 | Yes | 31/31 | 0 | Pass | Pass | Pass | Pass | 0 | Pass |
 | 34 | 14 | 3.0 | Yes | 31/31 | 0 | Pass | Pass | Pass | Pass | 0 | Pass |
@@ -113,24 +113,25 @@ Sources for the requirements: *Project Overview*, *Final App Submission*, *Solut
 
 \* The live-location arrival test needs Android 12+ test location providers, so it is skipped on API 26–30. On Android 8.0, live tracking and Complete ride were checked by hand instead (section 5, TC-11, TC-13, TC-16).
 \** The scripted tap missed the Call 911 button on API 28; the instrumented 911 test passed there.
-\*** Run 1 stopped at event 170 when the emulator's own notification shade froze (Android System UI ANR, not CampusLift). Re-run with a second seed: 1,500/1,500 events, 0 app crashes.
+\*** Run 1 stopped at event 170 when the emulator's own notification shade froze (Android System UI ANR, not CampusLift). Re-run with a second seed: 1,500/1,500 events, 0 app crashes. The same System UI freeze happened in the 2026-12-04 run.
+\**** In the full run, the landscape Available times test timed out once waiting for the ride list to draw (passes on every other version). Re-running the test class on Android 12: 6/6 pass.
 
 Other results:
-- Unit tests: 29/29 pass (0.24 s of test time – fast, in-memory, no device). Lint: 0 errors, 40 warnings.
+- Unit tests: 30/30 pass (0.24 s of test time – fast, in-memory, no device). Lint: 0 errors, 40 warnings.
 - Frame timing: high "janky frame" percentages on all emulators (44–99%) because they render in software; not measured on a real phone.
 
 ---
 
 ## 4. Automated test suites
 
-### Local unit tests (29)
+### Local unit tests (30)
 
 | Class | What it checks |
 |---|---|
 | `ScheduleTimeTest` | Ride states (active/completed/cancelled), overnight departures, dates |
 | `ServiceShiftTest` | Half-hour departure windows in the SafeRide shift |
 | `ReminderTimingTest` | Reminder times (30 and 10 min before), overnight rides, phone time zone |
-| `GeoMathTest` | Distances, nearest pickup, walking minutes |
+| `GeoMathTest` | Distances, nearest pickup, walking minutes, searched destination at the pickup (150 m rule) |
 | `PlaceSearchTest` | Place-search results, bad entries, duplicates |
 | `RouteModelsTest` | Route parsing |
 | `RoutePreviewsTest` | Offline route pictures for the 9 pickup/destination pairs |
@@ -158,7 +159,7 @@ End-to-end flows (`RideFlowTest`):
 
 ## 5. Manual test cases (fresh install, no permissions pre-granted)
 
-Run on Android 17 (API 37) and Android 8.0 (API 26), 2026-12-04. Sample data: pickup **Student Union Building (SUB)**, destination **Head Hall**, emulator location set with `adb emu geo fix`.
+Run on Android 17 (API 37) and Android 8.0 (API 26), 2026-12-04; TC-21 to TC-24 on 2026-12-07 after Head Hall became a pickup. Sample data: pickup **Student Union Building (SUB)**, destination **Head Hall**, emulator location set with `adb emu geo fix`.
 
 | ID | Test case | Steps | Expected | API 37 | API 26 |
 |---|---|---|---|---|---|
@@ -182,6 +183,10 @@ Run on Android 17 (API 37) and Android 8.0 (API 26), 2026-12-04. Sample data: pi
 | TC-18 | French | Set app language to French | All Home text in French | Pass | – |
 | TC-19 | Dark mode | Tap Dark mode | Whole screen switches to dark; toggle reads Light mode | Pass | – |
 | TC-20 | Safety & Help | Open Safety & Help | Safety tips, Call 911, Text 911 with explanation | Pass | – |
+| TC-21 | Four pickups (added 2026-12-07) | Open the Pickup list | College Hill Road, Head Hall, J. Currie Center, SUB | Pass | Pass (test) |
+| TC-22 | Nearest pickup at Head Hall | Set location at Head Hall, tap Nearest pickup to me | Head Hall chosen, 0 m | Pass | – |
+| TC-23 | Destination same as pickup | Pickup Head Hall, search "Head Hall" | "That's your pickup…" message; Plan my ride stays off | Pass | – |
+| TC-24 | Head Hall → Regent Mall | Pick 5:30 PM window, Plan my ride, Confirm | Sara Lee, Black Ford Windstar, 5:45 PM; road route 3.1 km, 7 min; Your Ride opens with Start ride | Pass | – |
 
 – = not run on that version (covered by the automated tests on every version).
 

@@ -3,6 +3,7 @@ package com.campuslift.app.location
 import com.campuslift.app.data.Location
 import com.campuslift.app.routing.GeoPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,6 +12,15 @@ class GeoMathTest {
     private val sub = Location(4, "Student Union Building (SUB)", 45.94521, -66.64149)
     private val currie = Location(3, "J. Currie Center", 45.94645, -66.63803)
     private val collegeHill = Location(1, "College Hill Road", 45.93999, -66.64728)
+
+    @Test fun searchedPlaceAtAPickupIsTheSamePlace() {
+        val headHall = Location(2, "Head Hall", 45.94964, -66.64195)
+        val searchedHeadHall = Location(-1, "Head Hall, UNB Fredericton", 45.9502, -66.6413)   // ~80 m away
+        assertTrue(GeoMath.samePlace(headHall, searchedHeadHall))
+        assertFalse(GeoMath.samePlace(sub, headHall))               // ~490 m apart: different stops
+        assertFalse(GeoMath.samePlace(headHall, Location(9, "No coordinates", null, null)))
+        assertFalse(GeoMath.samePlace(null, headHall))
+    }
 
     @Test fun distanceMatchesKnownCampusGap() {
         // SUB to Regent Mall is about 2.1 km in a straight line.

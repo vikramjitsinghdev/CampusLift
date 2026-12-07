@@ -61,6 +61,7 @@ class RideFlowTest {
      * still rotating back when the next test opens its screen; on Android 8 that recreated the screen
      * and closed the next test's popup. Holding portrait (apps can still ask for landscape) avoids it.
      */
+    @Suppress("DEPRECATION")   // defaultDisplay: still the simplest way to read rotation on API 26–29
     @org.junit.Before fun startInPortrait() {
         instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0)
         val display = (context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay

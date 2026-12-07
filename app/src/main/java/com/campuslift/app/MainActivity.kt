@@ -132,8 +132,15 @@ class MainActivity : AppCompatActivity() {
         }
         // After the screen is re-created, put the chosen destination back in the search bar.
         state.destination?.let { if (binding.destination.text.isNullOrEmpty()) setDestinationText(it.name) }
-        val sameAsPickup = state.destination != null && state.destination.locationId == state.pickupId
-        if (sameAsPickup) showDestinationInfo(getString(R.string.destination_same_as_pickup))
+        // Same place as the pickup: the same seed location, or a searched place right at the pickup
+        // (Head Hall is both a pickup and a destination).
+        val pickupPlace = state.pickups.firstOrNull { it.locationId == state.pickupId }
+        val sameAsPickup = state.destination != null && isSamePlace(pickupPlace, state.destination)
+        val sameText = getString(R.string.destination_same_as_pickup)
+        if (sameAsPickup) showDestinationInfo(sameText)
+        else if (state.destination != null && binding.destinationInfo.text == sameText)
+            // The pickup changed away from the destination: the warning no longer applies.
+            showDestinationInfo(getString(R.string.destination_chosen, state.destination.name))
         binding.progress.visibility = if (state.loading || state.searching) View.VISIBLE else View.GONE
         val now = ScheduleTime.now()
         val bookable = state.rides.filter { it.seatsLeft > 0 && !now.hasDeparted(it.serviceDate, it.departureTime) }
@@ -238,8 +245,11 @@ class MainActivity : AppCompatActivity() {
         binding.destination.clearFocus()
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(binding.destination.windowToken, 0)
         val destination = place.toLocation()
-        model.selectTrip(currentPickup(), destination)
-        showDestinationInfo(getString(R.string.destination_chosen, place.label))
+        val pickup = currentPickup()
+        model.selectTrip(pickup, destination)
+        showDestinationInfo(
+            if (isSamePlace(pickup, destination)) getString(R.string.destination_same_as_pickup)
+            else getString(R.string.destination_chosen, place.label))
     }
 
     private fun setDestinationText(text: String) {
@@ -248,6 +258,11 @@ class MainActivity : AppCompatActivity() {
         binding.destination.setSelection(text.length)
         settingDestinationText = false
     }
+
+    /** The destination is the pickup itself: the same seed location, or a searched place within 150 m of it. */
+    private fun isSamePlace(pickup: Location?, destination: Location?): Boolean =
+        pickup != null && destination != null &&
+            (destination.locationId == pickup.locationId || GeoMath.samePlace(pickup, destination))
 
     private fun showDestinationInfo(text: String) {
         binding.destinationInfo.text = text
